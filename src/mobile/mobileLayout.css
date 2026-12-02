@@ -86,12 +86,41 @@
 .pvx-primary-action.is-compact .pvx-primary-icon svg { height:1.25rem; width:1.25rem; }
 .pvx-primary-action.is-compact b { display:inline; font-size:.95rem; }
 .pvx-primary-action.is-compact small { display:inline; margin:0 0 0 .4rem; font-size:.74rem; }
-.pvx-role-actions > button:last-child:nth-child(odd) { grid-column:span 2; }
 .pvx-role-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
-.pvx-role-actions button { min-height:6.25rem; border:1px solid var(--medtrak-border); border-radius:1.15rem; background:var(--medtrak-panel); padding:.8rem; text-align:left; }
-.pvx-role-actions svg { color:var(--medtrak-accent); }
-.pvx-role-actions b { display:block; margin-top:.55rem; font-size:.88rem; }
-.pvx-role-actions small { display:block; margin-top:.15rem; color:var(--medtrak-muted); font-size:.7rem; line-height:1.3; }
+.pvx-role-actions:not(.is-editing) > .pvx-tile:last-child:nth-child(odd) { grid-column:span 2; }
+/* a finger resting on a tile rearranges it (PhoneTileGrid), so it must not select text or open the phone's own menu; a swipe still scrolls */
+.pvx-tile { position:relative; display:grid; min-width:0; touch-action:manipulation; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.pvx-tile-main { width:100%; min-height:6.25rem; border:1px solid var(--medtrak-border); border-radius:1.15rem; background:var(--medtrak-panel); padding:.8rem; text-align:left; }
+.pvx-tile-main svg { color:var(--medtrak-accent); }
+.pvx-tile-main b { display:block; margin-top:.55rem; font-size:.88rem; }
+.pvx-tile-main small { display:block; margin-top:.15rem; color:var(--medtrak-muted); font-size:.7rem; line-height:1.3; }
+.pvx-tile.is-editing .pvx-tile-main { border-style:dashed; border-color:var(--medtrak-accent); animation:pvx-tile-wobble .45s ease-in-out infinite alternate; }
+.pvx-tile.is-dragging { z-index:5; opacity:.85; }
+.pvx-tile.is-dragging .pvx-tile-main { animation:none; box-shadow:0 14px 30px rgb(15 23 42 / .25); }
+.pvx-tile-remove,.pvx-tile-locked { position:absolute; top:-.4rem; right:-.3rem; display:grid; place-items:center; width:2rem; height:2rem; border-radius:999px; border:2px solid var(--medtrak-panel); }
+.pvx-tile-remove { background:#be123c; color:#fff; }
+.pvx-tile-locked { background:var(--medtrak-border); color:var(--medtrak-text); }
+.pvx-tile-remove svg,.pvx-tile-locked svg { width:1rem; height:1rem; }
+@keyframes pvx-tile-wobble { from { transform:rotate(-.6deg); } to { transform:rotate(.6deg); } }
+@media (prefers-reduced-motion: reduce) { .pvx-tile.is-editing .pvx-tile-main { animation:none; } }
+.pvx-tiles-edit { justify-self:center; min-height:2.5rem; padding:.4rem 1rem; color:var(--medtrak-accent); font-size:.8rem; font-weight:700; }
+.pvx-tiles-hint { margin-bottom:4.5rem; color:var(--medtrak-muted); font-size:.76rem; line-height:1.4; text-align:center; }
+.pvx-tiles-problem { border:1px solid var(--medtrak-border); border-radius:1rem; padding:.7rem .8rem; font-size:.78rem; line-height:1.4; }
+.pvx-tiles-bar { position:fixed; left:var(--pvx-mobile-gutter); right:var(--pvx-mobile-gutter); bottom:calc(var(--pvx-mobile-content-bottom) + .25rem); z-index:92; display:flex; gap:.5rem; border:1px solid var(--medtrak-border); border-radius:999px; background:var(--medtrak-panel); color:var(--medtrak-text); padding:.4rem; box-shadow:0 12px 30px rgb(15 23 42 / .25); }
+.pvx-tiles-bar button { display:flex; flex:1; align-items:center; justify-content:center; gap:.3rem; min-height:2.75rem; border-radius:999px; font-size:.82rem; font-weight:700; }
+.pvx-tiles-bar button svg { width:1rem; height:1rem; }
+.pvx-tiles-bar button:disabled { opacity:.4; }
+.pvx-tiles-bar button.is-done { background:var(--medtrak-accent); color:#fff; }
+.pvx-tiles-sheet-wrap { position:fixed; inset:0; z-index:120; display:flex; align-items:flex-end; background:rgb(15 23 42 / .5); }
+.pvx-tiles-sheet { display:grid; align-content:start; gap:.5rem; width:100%; max-height:80dvh; overflow-y:auto; overscroll-behavior:contain; border-radius:1.5rem 1.5rem 0 0; background:var(--medtrak-panel); color:var(--medtrak-text); padding:1rem 1rem max(1rem, env(safe-area-inset-bottom)); }
+.pvx-tiles-sheet-head { display:flex; align-items:center; justify-content:space-between; }
+.pvx-tiles-sheet-head h2 { font-size:1.05rem; font-weight:800; }
+.pvx-tiles-sheet-head button { display:grid; place-items:center; width:2.75rem; height:2.75rem; }
+.pvx-tiles-choice { display:flex; align-items:center; gap:.75rem; min-height:3.5rem; border:1px solid var(--medtrak-border); border-radius:1rem; padding:.6rem .8rem; text-align:left; }
+.pvx-tiles-choice > svg { flex:0 0 auto; width:1.25rem; height:1.25rem; color:var(--medtrak-accent); }
+.pvx-tiles-choice span { flex:1; min-width:0; }
+.pvx-tiles-choice b { display:block; font-size:.88rem; }
+.pvx-tiles-choice small { display:block; color:var(--medtrak-muted); font-size:.72rem; }
 .pvx-orb-hint { display:flex; align-items:flex-start; gap:.55rem; border-radius:1rem; background:color-mix(in srgb,var(--medtrak-accent) 6%,var(--medtrak-panel)); padding:.7rem .8rem; color:var(--medtrak-muted); font-size:.72rem; line-height:1.4; }
 
 /* Sprint 45.1 compliance theme repair */

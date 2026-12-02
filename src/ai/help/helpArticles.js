@@ -1378,4 +1378,20 @@ export const HELP_ARTICLES = [
     tip: "\"Reports to\" comes from the organisation chart in Practice Admin, Departments. If you don't see the bell for someone on your team, check who they report to there.",
     open: { label: "Open SARs to chase", route: "/sars-to-chase" },
   },
+  {
+    id: "phone-home-tiles",
+    title: "Move, remove or add the tiles on your phone's home screen",
+    topic: "Using Primovex",
+    asks: ["how do i move the tiles on my phone", "remove a button from my phone home screen", "add a tile to the home screen", "change my phone home screen", "rearrange the buttons on the app", "i deleted a tile how do i get it back"],
+    keywords: ["tile", "tiles", "widget", "home", "screen", "rearrange", "move", "remove", "add", "phone", "customise"],
+    where: "phone",
+    steps: [
+      "On the phone's Home screen, press and hold one of the tiles for about half a second (or tap \"Edit tiles\" underneath them).",
+      "Hold a tile and drag it to where you want it.",
+      "Tap the red cross to take a tile off. This only hides it: nothing is deleted. A tile with a padlock can be moved but not taken off.",
+      "Tap \"Add a tile\" to choose from the things your account is allowed to use, including any you took off.",
+      "Tap \"Done\". Your layout is saved to your account, so it is the same on another phone. \"Standard\" puts your role's normal screen back.",
+    ],
+    tip: "The big scan buttons and the bar along the bottom stay where they are. The cleaner's screen is a single page, so it has no tiles to arrange.",
+  },
 ];

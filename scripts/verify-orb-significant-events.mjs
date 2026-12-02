@@ -59,7 +59,7 @@ t("reviews waiting for me", () => {
 t("actions: mine, overdue, everyone's", () => {
   const mine = buildSeAnswer("what significant event actions do I have", { actions, uid: "me", events }).text;
   assert.match(mine, /You have 1 open significant event action: Update checklist \(SE-2026-10030900\)/);
-  const overdue = buildSeAnswer("which significant event actions are overdue", { actions, uid: "pm", seesAll: true, events }).text;
+  const overdue = buildSeAnswer("which significant event actions are overdue", { actions, uid: "pm", seesAll: true, events, now: NOW }).text;
   assert.match(overdue, /1 overdue significant event action/);
   assert.match(overdue, /Update checklist/);
   assert.ok(!/Tell the team/.test(overdue));

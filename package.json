@@ -206,9 +206,13 @@
     "test:app-versions": "esbuild scripts/verify-app-versions.mjs --bundle --platform=node --format=esm --outfile=work/verify-app-versions.bundle.mjs && node work/verify-app-versions.bundle.mjs",
     "test:issue-report": "esbuild scripts/verify-issue-report.mjs --bundle --platform=node --format=esm --outfile=work/verify-issue-report.bundle.mjs && node work/verify-issue-report.bundle.mjs",
     "test:feature-flags": "esbuild scripts/verify-feature-flags.mjs --bundle --platform=node --format=esm --alias:@=./src --loader:.jsx=jsx --outfile=work/verify-feature-flags.bundle.mjs && node work/verify-feature-flags.bundle.mjs",
-    "test:timesheet-audit": "esbuild scripts/verify-timesheet-audit.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=work/verify-timesheet-audit.bundle.mjs && node work/verify-timesheet-audit.bundle.mjs"
+    "test:timesheet-audit": "esbuild scripts/verify-timesheet-audit.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=work/verify-timesheet-audit.bundle.mjs && node work/verify-timesheet-audit.bundle.mjs",
+    "test:phone-tiles": "esbuild scripts/verify-phone-tiles.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=work/verify-phone-tiles.bundle.mjs && node work/verify-phone-tiles.bundle.mjs"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@radix-ui/react-alert-dialog": "^1.1.15",
     "@radix-ui/react-checkbox": "^1.3.3",
     "@radix-ui/react-dropdown-menu": "^2.1.16",

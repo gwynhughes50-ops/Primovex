@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { MapPin, QrCode, ScanLine, Sparkles } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSenseSession } from "@/contexts/SenseSessionContext";
-import { getRoleHome, visibleActions } from "./roleHomes";
+import { getRoleHome } from "./roleHomes";
+import { addableTiles, addTile, moveTiles, phoneTiles, removeTile } from "./phoneTiles";
+import { savePhoneTiles } from "./phoneTilesStore";
+import PhoneTileGrid from "./PhoneTileGrid";
 import MobileAttentionStrip from "./MobileAttentionStrip";
 import MobileStockTakeBanner from "./MobileStockTakeBanner";
 import { subscribeMyLaptops } from "@/modules/laptops/laptopService";
@@ -12,7 +15,7 @@ import { useSarsToChase } from "@/modules/governance/useSarsToChase";
 // The phone home for everyone except the Cleaner (who has MobileCleanerHome): its tiles come from the role
 // (see roleHomes.js). Managers and partners also see what needs attention at the top.
 export default function RoleAdaptiveMobileHome({ onAction }) {
-  const { role, roleHomeType, capabilities = [], displayName, user } = useAuth();
+  const { role, roleHomeType, capabilities = [], displayName, user, profile, viewingAs } = useAuth();
   // whether a laptop is assigned or lent to this person: only then is there a My laptop tile (everyone else would only see an empty page)
   const [hasLaptop, setHasLaptop] = useState(false);
   useEffect(() => {
@@ -32,6 +35,22 @@ export default function RoleAdaptiveMobileHome({ onAction }) {
   const { canChase: hasChase } = useSarsToChase();
   const { activeSenseSession } = useSenseSession();
   const home = getRoleHome(role, capabilities, roleHomeType);
+  // The person's own arrangement of the tiles. Looking at the phone as another role (a preview) starts from that role's standard screen and saves nothing.
+  const [changed, setChanged] = useState(undefined); // undefined: nothing changed here since the screen opened
+  const [problem, setProblem] = useState("");
+  const saved = viewingAs ? null : profile?.phoneHome || null;
+  const prefs = changed === undefined ? saved : changed;
+  const flags = { hasLaptop, hasRota, hasChase };
+  const tiles = phoneTiles(home, capabilities, flags, prefs);
+  const change = (next) => {
+    setChanged(next);
+    setProblem("");
+    if (viewingAs) return;
+    savePhoneTiles(user?.uid, next).catch((error) => {
+      console.error("Could not save the home screen arrangement", error);
+      setProblem("Your home screen could not be saved, so it will go back the next time you open the app.");
+    });
+  };
   const firstName = String(displayName || "").trim().split(" ")[0] || "there";
   const PrimaryIcon = home.primary.Icon;
 
@@ -76,15 +95,18 @@ export default function RoleAdaptiveMobileHome({ onAction }) {
         <span><b>{home.primary.label}</b><small>{home.primary.helper}</small></span>
       </button>
 
-      <div className="pvx-role-actions">
-        {visibleActions(home, capabilities, { hasLaptop, hasRota, hasChase }).map(({ key, label, helper, Icon }) => (
-          <button key={key} type="button" onClick={() => onAction?.(key)}>
-            <Icon className="h-5 w-5" />
-            <b>{label}</b>
-            <small>{helper}</small>
-          </button>
-        ))}
-      </div>
+      <PhoneTileGrid
+        tiles={tiles}
+        addable={addableTiles(home, capabilities, flags, prefs)}
+        onOpen={(key) => onAction?.(key)}
+        onMove={(keys) => change(moveTiles(prefs, keys))}
+        onRemove={(key) => change(removeTile(prefs, key, home))}
+        onAdd={(key) => change(addTile(prefs, key, tiles.map((t) => t.key), home, capabilities, flags))}
+        onReset={() => change(null)}
+        customised={Boolean(prefs && (prefs.order?.length || prefs.hidden?.length || prefs.added?.length))}
+        preview={Boolean(viewingAs)}
+        problem={problem}
+      />
     </section>
   );
 }

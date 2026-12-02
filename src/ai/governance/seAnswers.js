@@ -25,13 +25,13 @@ export function parseSeQuestion(question) {
 
 const OPEN = (e) => e.status !== SE_STATUSES.closed;
 
-function summaryAnswer({ events, actions, uid, seesAll, mine }) {
+function summaryAnswer({ events, actions, uid, seesAll, mine, now }) {
   const openEvents = events.filter(OPEN);
   if (!events.length) {
     return { text: seesAll ? "No significant events have been reported." : "You haven't reported any significant events, and none involve you.", followUps: [] };
   }
   const count = (status) => events.filter((e) => e.status === status).length;
-  const overdue = actions.filter((a) => actionTone(a).id === "overdue").length;
+  const overdue = actions.filter((a) => actionTone(a, now).id === "overdue").length;
   const lines = [];
   if (seesAll && !mine) {
     lines.push(`${plural(openEvents.length, "significant event")} ${openEvents.length === 1 ? "is" : "are"} open${events.length > openEvents.length ? ` (${events.length - openEvents.length} closed)` : ""}.`);
@@ -50,7 +50,7 @@ function summaryAnswer({ events, actions, uid, seesAll, mine }) {
     lines.push(`You're involved in ${plural(mineEvents.length, "significant event")}, ${open.length} still open.`);
     const reportedOpen = open.filter((e) => e.reportedByUid === uid || e.iAmAnonymousReporter === true);
     if (reportedOpen.length) lines.push(`Of the ones you reported: ${joinList(reportedOpen.slice(0, 5).map((e) => `${e.reference} is ${stageLabel(e.status).toLowerCase()}`), 5)}.`);
-    const myOverdue = actions.filter((a) => a.ownerUid === uid && actionTone(a).id === "overdue").length;
+    const myOverdue = actions.filter((a) => a.ownerUid === uid && actionTone(a, now).id === "overdue").length;
     if (myOverdue) lines.push(`${plural(myOverdue, "action")} of yours ${myOverdue === 1 ? "is" : "are"} overdue.`);
   }
   return { text: lines.join(" "), followUps: seesAll ? ["which significant event actions are overdue", "when is the next significant event meeting"] : ["do I have any significant event reviews to do"] };
@@ -63,10 +63,10 @@ function reviewAnswer({ events, reviews }) {
   return { text: `You've been asked to review ${plural(waiting.length, "significant event")}: ${joinList(refs.slice(0, 8), 8)}. Open Significant events to write your review.`, followUps: [] };
 }
 
-function actionsAnswer({ actions, uid, mine, overdue }) {
+function actionsAnswer({ actions, uid, mine, overdue, now }) {
   let rows = actions.filter((a) => a.status !== ACTION_STATUSES.done);
   if (mine) rows = rows.filter((a) => a.ownerUid === uid);
-  if (overdue) rows = rows.filter((a) => actionTone(a).id === "overdue");
+  if (overdue) rows = rows.filter((a) => actionTone(a, now).id === "overdue");
   const who = mine ? "You have" : "There are";
   const kind = overdue ? "overdue " : "open ";
   if (!rows.length) return { text: mine ? `You have no ${kind}significant event actions.` : `There are no ${kind}significant event actions.`, followUps: [] };
