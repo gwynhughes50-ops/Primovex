@@ -6,7 +6,6 @@ import { generateWeek, generateWeeks, shiftIdOfKey } from "../src/modules/rota/r
 import { checkWeek, historyBefore, setPlace, withNames } from "../src/modules/rota/rotaWeek.js";
 import { swapPlaces, takeProblem } from "../src/modules/rota/rotaSwap.js";
 import { suggestChanges } from "../src/modules/rota/rotaSuggest.js";
-import { reviewRota } from "../src/modules/rota/rotaReview.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n += 1; console.log(`ok  ${name}`); };
@@ -203,13 +202,6 @@ t("a supervisor moved off their Early by hand elsewhere is offered it back; days
   const list = suggest(moved);
   assert.ok(list.some((s) => s.fixes.includes("Dave stays on their usual shift on Tuesday")), JSON.stringify(list.map((s) => s.fixes)));
   assert.deepEqual(suggest(moved, { todayIso: addDays(target, 2) }).filter((s) => s.day === "mon" || s.day === "tue"), []);
-});
-
-t("the rota check names a second late as its own thing", () => {
-  const { week } = secondLate();
-  const r = reviewRota({ rules, weeks: { [target]: week }, fromMonday: target, horizon: 1 });
-  assert.ok(r.findings.some((f) => f.kind === "second-late" && f.severity === "fix"));
-  assert.ok(!r.findings.some((f) => f.kind === "gap"));
 });
 
 t("the page offers the setting and the suggestions, with Apply and Undo; no AI is involved", () => {

@@ -9,7 +9,6 @@ import { saveWeek } from "@/modules/rota/rotaService";
 import { publishWeeks } from "@/modules/rota/rotaTeamService";
 import { isPublishedCurrent } from "@/modules/rota/rotaPublish";
 import { groupColour, initials, personColour, tint } from "./rotaStyle";
-import RotaReviewPanel from "./RotaReviewPanel";
 import RotaSuggestions from "./RotaSuggestions";
 import { suggestChanges } from "@/modules/rota/rotaSuggest";
 
@@ -188,8 +187,6 @@ export default function RotaWeekPanel({ rules, weeks, absences, closures = [], a
           {onOpenRules && <> <button type="button" className="font-semibold underline" onClick={onOpenRules}>Open the shifts</button></>}
         </p>
       )}
-
-      <RotaReviewPanel rules={rules} weeks={weeks} absences={absences} startMonday={startMonday} canManage={canManage} onGoToWeek={setMonday} />
 
       {canManage && (
         <div className={`${CARD} flex flex-wrap items-center gap-3 p-3`}>
