@@ -1,7 +1,7 @@
 // A review of the reception rota for the person who builds it: what needs fixing, what to watch, and what is just worth knowing. Pure logic (no AI, no screens): it reads the weeks that have been built, the
 // rules and who is off, and says so in plain words with a suggestion for each. An AI can then write these findings up as a short summary, but it only ever sees them with letters in place of names
 // (anonymise / restore below), and the findings are the same with or without it.
-import { DAYS, DAY_LABELS, absentOn, addDays, availabilityOn, groupLabel, isOwned, offText, ruleCoversShift, timeLabel, weekDates, weekLabel } from "./rotaModel.js";
+import { DAYS, DAY_LABELS, absentOn, addDays, availabilityOn, groupLabel, offText, ownersOnDay, ruleCoversShift, timeLabel, weekDates, weekLabel } from "./rotaModel.js";
 import { canDo, weekCounters } from "./rotaEngine.js";
 import { shiftById, toMinutes } from "./rotaModel.js";
 import { checkWeek, slotsOfDay } from "./rotaWeek.js";
@@ -26,6 +26,7 @@ function reviewWeek(rules, week, absences) {
 
   for (const i of issues.filter((x) => x.severity === "gap")) {
     if (/but is off/.test(i.text)) out.push(finding("fix", "off-but-on", "Someone is on a shift but is off", i.text.replace(/^[A-Za-z]+: /, ""), "Rebuild the week so it takes the time off into account, or move them.", { ...base, day: i.day }));
+    else if (/has a second late finish/.test(i.text)) out.push(finding("fix", "second-late", "Two late finishes in one week", i.text.replace(/^[A-Za-z]+: /, ""), "Go to the week and look at the suggested changes, or leave it if there is nobody else.", { ...base, day: i.day }));
     else out.push(finding("fix", "gap", "A shift is not covered", i.text.replace(/^[A-Za-z]+: /, ""), "Change the place by hand, or add or move a person, then check again.", { ...base, day: i.day }));
   }
 
@@ -54,7 +55,14 @@ function reviewWeek(rules, week, absences) {
   // thin cover: days with no spare person, so one more absence would leave an essential shift uncovered
   const thin = [];
   for (const { day, iso } of weekDates(week.mondayIso)) {
-    const essentialRotating = slotsOfDay(rules, day, week.days?.[day]?.closed).filter((s) => s.shift.essential && !isOwned(rules, s.shift)).length;
+    // essential shifts the rotation has to fill: all of them, less those whose own person is in
+    const taken = {};
+    const essentialRotating = slotsOfDay(rules, day, week.days?.[day]?.closed).filter((s) => {
+      if (!s.shift.essential) return false;
+      const here = ownersOnDay(rules, s.shift, day).filter((p) => { const a = availabilityOn(absences, p.uid, iso); return a && a.from === 0 && a.until === 1440; }).length;
+      taken[s.shift.id] = (taken[s.shift.id] || 0) + 1;
+      return taken[s.shift.id] > here;
+    }).length;
     if (!essentialRotating) continue;
     const spare = poolPresent(rules, absences, day, iso).length - essentialRotating;
     const gapThatDay = issues.some((x) => x.day === day && x.severity === "gap");

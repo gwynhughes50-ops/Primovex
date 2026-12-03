@@ -45,7 +45,22 @@ export const inStandardOrder = (shifts = []) => {
 export const DEFAULT_SETTINGS = {
   avoidLateThenEarly: true, // not an early shift the morning after a late
   rollFridayLate: true, // the Friday late goes round the team in turn
+  oneLateEach: true, // nobody has more than one late finish in a week
 };
+
+// Nobody has two late finishes in a week (rules saved before this setting existed have it on).
+export const oneLateEach = (rules) => rules?.settings?.oneLateEach !== false;
+export const LATE_GROUP = "late"; // the group of the late-finish shift (Mid, to 6.00, does not count)
+// Someone whose lates are their job (always on the late, or only working it) is not held to one a week.
+export const latesAreTheirJob = (rules, person) => {
+  const late = (id) => (rules?.shifts || []).find((s) => s.id === id)?.group === LATE_GROUP;
+  if (person?.mode === "fixed" || person?.mode === "usual") return late(person.shift);
+  if (person?.mode === "only") return (person.onlyShifts || []).length > 0 && (person.onlyShifts || []).every(late);
+  return false;
+};
+// Someone with a usual shift that is essential (the supervisor, usually on an Early): they are normally on it, and are moved to one of the shifts they step in on only when the day needs it. When they are
+// not in, their shift goes round the team like any other essential shift. (A usual shift that is not essential, such as the desk, simply goes unstaffed when they cover something else.)
+export const essentialUsualShift = (rules, person) => (person?.mode === "usual" ? (rules?.shifts || []).find((s) => s.id === person.shift && s.essential) || null : null);
 
 export const emptyRules = () => ({ shifts: DEFAULT_SHIFTS.map((s) => ({ ...s })), people: [], settings: { ...DEFAULT_SETTINGS } });
 

@@ -10,6 +10,8 @@ import { publishWeeks } from "@/modules/rota/rotaTeamService";
 import { isPublishedCurrent } from "@/modules/rota/rotaPublish";
 import { groupColour, initials, personColour, tint } from "./rotaStyle";
 import RotaReviewPanel from "./RotaReviewPanel";
+import RotaSuggestions from "./RotaSuggestions";
+import { suggestChanges } from "@/modules/rota/rotaSuggest";
 
 // The rota for a week: a grid of shifts by day, each kind of shift in its own colour and each person as a coloured chip. Primovex builds it from the rules and who is off; every place can be changed by
 // hand (click the chip), the change is checked straight away (double bookings, someone who is off, hours, weekly limits, an empty essential shift), and a place fixed by hand is kept when the week is
@@ -59,6 +61,20 @@ export default function RotaWeekPanel({ rules, weeks, absences, closures = [], a
   const dates = weekDates(monday);
   const people = rules.people || [];
   const today = isoOf(new Date());
+  // changes worth making to this week, from the rules; and the week as it was before the last one applied, to undo it
+  const suggestions = useMemo(() => (week && canManage ? suggestChanges({ rules, week, absences, history: historyBefore(weeks, monday, rules), todayIso: today }) : []), [week, weeks, monday, rules, absences, canManage, today]);
+  const [applied, setApplied] = useState(null); // { monday, title, before }
+  async function applySuggestion(s) {
+    setBusy(true); setError("");
+    try { await saveWeek(s.week, actor, { edited: s.week.edited }); setApplied({ monday, title: s.title, before: week }); } catch (e) { setError(e?.message || "That change could not be saved."); }
+    setBusy(false);
+  }
+  async function undoSuggestion() {
+    if (!applied) return;
+    setBusy(true); setError("");
+    try { await saveWeek(applied.before, actor, { edited: applied.before.edited || {} }); setApplied(null); } catch (e) { setError(e?.message || "That could not be undone."); }
+    setBusy(false);
+  }
 
   // weeks from this one on that now have someone on who is off, or whose surgery closures have changed (an absence or a closure was entered after they were built)
   const stale = useMemo(() => Object.values(weeks).filter((w) => w.mondayIso >= startMonday && (checkWeek(rules, w, absences).some((i) => /but is off|is closed then/.test(i.text)) || closuresChangedSince(w, closures))).map((w) => w.mondayIso).sort(), [weeks, rules, absences, closures, startMonday]);
@@ -74,7 +90,7 @@ export default function RotaWeekPanel({ rules, weeks, absences, closures = [], a
   const colourOf = (shift) => groupColour(shift.group, groupOrder.indexOf(shift.group));
 
   async function build(mondays) {
-    setBusy(true); setError(""); setConfirmBuild(false);
+    setBusy(true); setError(""); setConfirmBuild(false); setApplied(null);
     try {
       const local = { ...weeks };
       for (const m of mondays) {
@@ -102,7 +118,7 @@ export default function RotaWeekPanel({ rules, weeks, absences, closures = [], a
   const alreadyBuilt = targets.some((m) => weeks[m]);
 
   async function change(day, key, uid) {
-    setError("");
+    setError(""); setApplied(null);
     const base = week || { mondayIso: monday, days: {}, edited: {} };
     const slot = rows.find((r) => r.key === key);
     const rule = people.find((p) => p.uid === uid)?.dayRules?.[day];
@@ -284,6 +300,8 @@ export default function RotaWeekPanel({ rules, weeks, absences, closures = [], a
           </tbody>
         </table>
       </div>
+
+      {week && canManage && <RotaSuggestions suggestions={suggestions} busy={busy} onApply={applySuggestion} applied={applied?.monday === monday ? applied : null} onUndo={undoSuggestion} />}
 
       {week && (
         <section className={`${CARD} p-4`}>

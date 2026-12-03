@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { listStaffDirectory } from "@/services/staffDirectoryService";
-import { DAYS, DAY_LABELS, DAY_SHORT, MODES, ROTA_SITES, TIME_CHOICES, checkRules, groupLabel, groupsOf, inStandardOrder, newPerson, siteOfShift, timeLabel, isLastResort, daysWithNoShift } from "@/modules/rota/rotaModel";
+import { DAYS, DAY_LABELS, DAY_SHORT, MODES, ROTA_SITES, TIME_CHOICES, checkRules, groupLabel, groupsOf, inStandardOrder, newPerson, siteOfShift, timeLabel, isLastResort, daysWithNoShift, essentialUsualShift } from "@/modules/rota/rotaModel";
 import { saveRules } from "@/modules/rota/rotaService";
 import { groupColour, initials, personColour, tint } from "./rotaStyle";
 
@@ -51,8 +51,9 @@ function PersonCard({ person, rules, onChange, onRemove, canManage }) {
             <select value={person.shift} disabled={!canManage} onChange={(e) => set({ shift: e.target.value })} className={`${FIELD} mt-1 block w-full max-w-md font-normal`}><option value="">Choose a shift</option>{shifts.map((s) => <option key={s.id} value={s.id}>{shiftText(s)}</option>)}</select>
           </label>
         )}
+        {person.mode === "usual" && essentialUsualShift(rules, person) && <p className="text-xs text-[var(--medtrak-muted)]">{person.name} is normally on {essentialUsualShift(rules, person).label}, and is moved to a shift ticked below only when the day needs it. When {person.name} is not in, {essentialUsualShift(rules, person).label} goes round the team.</p>}
         {person.mode === "usual" && (
-          <div><p className="text-xs font-bold">Can step in on (when an essential shift would otherwise be empty)</p><div className="mt-1 flex flex-wrap gap-3">{shifts.filter((s) => s.essential).map((s) => <Check key={s.id} checked={(person.coverShifts || []).includes(s.id)} disabled={!canManage} onChange={(on) => set({ coverShifts: toggled(person.coverShifts, s.id, on) })}>{s.label}</Check>)}</div></div>
+          <div><p className="text-xs font-bold">Can step in on (when an essential shift would otherwise be empty)</p><div className="mt-1 flex flex-wrap gap-3">{shifts.filter((s) => s.essential && s.id !== person.shift).map((s) => <Check key={s.id} checked={(person.coverShifts || []).includes(s.id)} disabled={!canManage} onChange={(on) => set({ coverShifts: toggled(person.coverShifts, s.id, on) })}>{s.label}</Check>)}</div></div>
         )}
         {person.mode === "only" && (
           <div><p className="text-xs font-bold">The shifts they work</p><div className="mt-1 flex flex-wrap gap-3">{shifts.map((s) => <Check key={s.id} checked={(person.onlyShifts || []).includes(s.id)} disabled={!canManage} onChange={(on) => set({ onlyShifts: toggled(person.onlyShifts, s.id, on) })}>{shiftText(s)}</Check>)}</div></div>
@@ -195,6 +196,7 @@ export default function RotaRulesPanel({ rules, actor, canManage }) {
         <div className="mt-2 space-y-1">
           <Check checked={draft.settings?.avoidLateThenEarly !== false} disabled={!canManage} onChange={(on) => change({ ...draft, settings: { ...draft.settings, avoidLateThenEarly: on } })}>Avoid an early shift the morning after a late</Check>
           <Check checked={draft.settings?.rollFridayLate !== false} disabled={!canManage} onChange={(on) => change({ ...draft, settings: { ...draft.settings, rollFridayLate: on } })}>Share the Friday late round the team in turn</Check>
+          <Check checked={draft.settings?.oneLateEach !== false} disabled={!canManage} onChange={(on) => change({ ...draft, settings: { ...draft.settings, oneLateEach: on } })}>Nobody has more than one late finish in a week (the Late shift; Mid does not count)</Check>
         </div>
       </section>
       {canManage && (

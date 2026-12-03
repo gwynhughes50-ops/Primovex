@@ -46,7 +46,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 export function takeProblem(rules, person, shift, day) {
   const mode = person.mode || "pool";
   const label = (id) => shiftById(rules, id)?.label || "their shift";
-  if (mode === "pool" && isOwned(rules, shift) && !isLastResort(shift)) return `${person.name} does not do ${shift.label}: it belongs to others on the rota`;
+  if (mode === "pool" && isOwned(rules, shift) && !shift.essential && !isLastResort(shift)) return `${person.name} does not do ${shift.label}: it belongs to others on the rota`;
   if (mode === "fixed" && person.shift !== shift.id) return `${person.name} is always on ${label(person.shift)}`;
   if (mode === "usual" && person.shift !== shift.id && !(person.coverShifts || []).includes(shift.id)) return `${person.name} does not step in on ${shift.label}`;
   if (mode === "only" && !(person.onlyShifts || []).includes(shift.id)) return `${person.name} only works particular shifts, and ${shift.label} is not one of them`;

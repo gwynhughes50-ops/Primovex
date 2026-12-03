@@ -68,6 +68,15 @@ var TIME_CHOICES = (() => {
   for (let t = 6 * 60; t <= 21 * 60; t += 15) out.push(`${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`);
   return out;
 })();
+var oneLateEach = (rules) => rules?.settings?.oneLateEach !== false;
+var LATE_GROUP = "late";
+var latesAreTheirJob = (rules, person) => {
+  const late = (id) => (rules?.shifts || []).find((s) => s.id === id)?.group === LATE_GROUP;
+  if (person?.mode === "fixed" || person?.mode === "usual") return late(person.shift);
+  if (person?.mode === "only") return (person.onlyShifts || []).length > 0 && (person.onlyShifts || []).every(late);
+  return false;
+};
+var essentialUsualShift = (rules, person) => person?.mode === "usual" ? (rules?.shifts || []).find((s) => s.id === person.shift && s.essential) || null : null;
 var ownersOnDay = (rules, shift, day) => (rules?.people || []).filter((p) => (p.days || []).includes(day) && ((p.mode === "fixed" || p.mode === "usual") && p.shift === shift.id || p.mode === "only" && (p.onlyShifts || []).includes(shift.id)));
 var isOwned = (rules, shift) => (rules?.people || []).some((p) => (p.mode === "fixed" || p.mode === "usual") && p.shift === shift.id || p.mode === "only" && (p.onlyShifts || []).includes(shift.id));
 var isLastResort = (shift) => shift?.lastResort === true || shift?.lastResort === void 0 && shift?.id === "desk2";
@@ -289,6 +298,9 @@ function checkWeek(rules, week, absences = []) {
       if (a.from && toMinutes(a.from) > toMinutes(shift.start) || a.until && toMinutes(a.until) < toMinutes(shift.end)) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} is on ${shift.label} ${a.from ? `from ${a.from}` : ""}${a.from && a.until ? " " : ""}${a.until ? `until ${a.until}` : ""} only, so ${a.from && a.until ? "the rest" : a.from ? "the first part" : "the rest"} of the shift is for the team to absorb.` });
       const limit = p.maxPerWeek?.[shift.group];
       if (limit != null && weekCount[a.uid][shift.group] > Number(limit)) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${who} has more than ${limit} ${shift.group} shift${Number(limit) === 1 ? "" : "s"} this week.` });
+      if (shift.group === LATE_GROUP && oneLateEach(rules) && !latesAreTheirJob(rules, p) && weekCount[a.uid][shift.group] > 1 && !(limit != null && Number(limit) <= 1)) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${who} has a second late finish this week.` });
+      const usual = essentialUsualShift(rules, p);
+      if (usual && usual.id !== shift.id && !p.dayRules?.[day] && daySlots.some((x) => x.shift.id === usual.id)) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} is on ${shift.label}, not their usual ${usual.label}.` });
       if (rules.settings?.avoidLateThenEarly !== false && prev[a.uid] === "late" && shift.group === "early") issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} has an early after a late.` });
     }
     for (const [uid, count] of Object.entries(seen)) if (count > 1) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${people[uid]?.name || "Someone"} is on ${count} shifts.` });
@@ -331,7 +343,7 @@ var clone = (v) => JSON.parse(JSON.stringify(v));
 function takeProblem(rules, person, shift, day) {
   const mode = person.mode || "pool";
   const label = (id) => shiftById(rules, id)?.label || "their shift";
-  if (mode === "pool" && isOwned(rules, shift) && !isLastResort(shift)) return `${person.name} does not do ${shift.label}: it belongs to others on the rota`;
+  if (mode === "pool" && isOwned(rules, shift) && !shift.essential && !isLastResort(shift)) return `${person.name} does not do ${shift.label}: it belongs to others on the rota`;
   if (mode === "fixed" && person.shift !== shift.id) return `${person.name} is always on ${label(person.shift)}`;
   if (mode === "usual" && person.shift !== shift.id && !(person.coverShifts || []).includes(shift.id)) return `${person.name} does not step in on ${shift.label}`;
   if (mode === "only" && !(person.onlyShifts || []).includes(shift.id)) return `${person.name} only works particular shifts, and ${shift.label} is not one of them`;

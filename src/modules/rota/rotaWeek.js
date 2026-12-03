@@ -1,5 +1,5 @@
 // Helpers around weeks that have been built and saved: what history to build from, which places were fixed by hand, and a check of a week after someone has changed it.
-import { DAYS, DAY_LABELS, ROTA_SITES, mayTakeShift, onlyOwnersOf, addDays, availabilityOn, closureNotes, closureSignature, dayClosures, hhmm, isOwned, openPartOf, ownersOnDay, shiftById, siteOfShift, toMinutes, weekDates } from "./rotaModel.js";
+import { DAYS, DAY_LABELS, LATE_GROUP, ROTA_SITES, essentialUsualShift, latesAreTheirJob, oneLateEach, mayTakeShift, onlyOwnersOf, addDays, availabilityOn, closureNotes, closureSignature, dayClosures, hhmm, isOwned, openPartOf, ownersOnDay, shiftById, siteOfShift, toMinutes, weekDates } from "./rotaModel.js";
 import { canDo, historyAfter, shiftIdOfKey, slotKeyOf } from "./rotaEngine.js";
 
 const HISTORY_WEEKS = 12; // how far back fairness looks
@@ -140,6 +140,10 @@ export function checkWeek(rules, week, absences = []) {
       if ((a.from && toMinutes(a.from) > toMinutes(shift.start)) || (a.until && toMinutes(a.until) < toMinutes(shift.end))) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} is on ${shift.label} ${a.from ? `from ${a.from}` : ""}${a.from && a.until ? " " : ""}${a.until ? `until ${a.until}` : ""} only, so ${a.from && a.until ? "the rest" : a.from ? "the first part" : "the rest"} of the shift is for the team to absorb.` });
       const limit = p.maxPerWeek?.[shift.group];
       if (limit != null && weekCount[a.uid][shift.group] > Number(limit)) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${who} has more than ${limit} ${shift.group} shift${Number(limit) === 1 ? "" : "s"} this week.` });
+      // two late finishes in a week (said once by the person's own weekly limit where they have one of one or none)
+      if (shift.group === LATE_GROUP && oneLateEach(rules) && !latesAreTheirJob(rules, p) && weekCount[a.uid][shift.group] > 1 && !(limit != null && Number(limit) <= 1)) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${who} has a second late finish this week.` });
+      const usual = essentialUsualShift(rules, p);
+      if (usual && usual.id !== shift.id && !p.dayRules?.[day] && daySlots.some((x) => x.shift.id === usual.id)) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} is on ${shift.label}, not their usual ${usual.label}.` });
       if (rules.settings?.avoidLateThenEarly !== false && prev[a.uid] === "late" && shift.group === "early") issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} has an early after a late.` });
     }
     for (const [uid, count] of Object.entries(seen)) if (count > 1) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${people[uid]?.name || "Someone"} is on ${count} shifts.` });

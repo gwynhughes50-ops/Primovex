@@ -2,20 +2,26 @@
 //
 // How a day is filled:
 //   1. Anything the person building the rota fixed by hand stays where it is ("locked").
-//   2. Day rules (Karen L on a Wednesday), fixed people (Jack), usual-shift people (Dave) and "only these shifts" people (Debbie, Karen B) go where their rules say.
-//   3. Everyone else rotates through the remaining shifts. The best fit is found for the whole day at once (not one shift at a time), looking at:
+//   2. Day rules (Karen L on a Wednesday), fixed people (Jack), usual-shift people and "only these shifts" people (Debbie, Karen B) go where their rules say.
+//   3. Everyone else rotates through the remaining shifts. Someone whose usual shift is essential (Dave, on an Early) is fitted here too: they stay on it unless the day needs them on one they step in on.
+//      The late finishes are planned over the rest of the week first, so nobody gets two. The best fit is found for the whole day at once (not one shift at a time), looking at:
 //        - who is allowed (working that day, not off, not a shift they never do, within their earliest and latest times, not over a weekly limit);
 //        - fairness (someone who has had a lot of lates recently is less likely to get another; the Friday late goes round in turn);
-//        - not the same shift two days running, and not an early the morning after a late.
+//        - not the same shift too often in a week or two days running, and not an early the morning after a late.
 //   4. If an essential shift is still empty, someone with a usual shift who can cover it steps in, and the shift they leave is shown as empty.
 //   5. Anything still empty is reported. An essential shift that can't be covered is a gap; a non-essential one that is dropped is a note. Nothing is left empty quietly.
-import { DAYS, DAY_LABELS, MIN_PART_MINUTES, ROTA_SITES, addDays, availabilityOn, closureNotes, dayClosures, fitsWhole, isLastResort, isOwned, mayTakeShift, onlyOwnersOf, openPartOf, overlapMinutes, ownersOnDay, partTimes, ruleShiftsOf, shiftById, siteOfShift, toMinutes, weekDates } from "./rotaModel.js";
+import { DAYS, DAY_LABELS, LATE_GROUP, MIN_PART_MINUTES, ROTA_SITES, addDays, availabilityOn, closureNotes, dayClosures, essentialUsualShift, fitsWhole, isLastResort, isOwned, latesAreTheirJob, mayTakeShift, onlyOwnersOf, oneLateEach, openPartOf, overlapMinutes, ownersOnDay, partTimes, ruleShiftsOf, shiftById, siteOfShift, toMinutes, weekDates } from "./rotaModel.js";
 
 const BIG = 1e9;
 const ESSENTIAL_EMPTY = 100000; // leaving an essential shift empty is always worse than anything else
 const BENCH = 400; // a present person with no shift at all
+const NO_SPARE = 600; // and who could not be given the morning desk instead
 const FAIR_WEIGHT = 100;
 const FRIDAY_LATE_WEIGHT = 80;
+const REPEAT_WEIGHT = 60; // for each time they have already had this kind of shift this week
+const SECOND_LATE = 20000; // a second late finish in a week: only when otherwise an essential shift would be empty
+const MOVE_FROM_USUAL = 3000; // taking the supervisor off their usual shift: only when the day needs it
+const PLAN_MISS = 300; // giving today's late to someone other than the one the week's plan has for today
 
 export const slotKeyOf = (shift, i) => (Number(shift.count) > 1 ? `${shift.id}#${i + 1}` : shift.id);
 export const shiftIdOfKey = (key) => String(key).split("#")[0];
@@ -96,6 +102,54 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
   const out = {};
   let prevGroups = { ...(history.lastFriday || {}) }; // what each person did the day before
 
+  const oneLate = oneLateEach(rules);
+  const heldToOneLate = (p) => oneLate && Boolean(p) && !latesAreTheirJob(rules, p);
+  const isLateKey = (key) => shiftById(rules, shiftIdOfKey(key))?.group === LATE_GROUP;
+  // lates they already have this week, with those fixed by hand on later days
+  const latesOf = (uid, dayIndex) => (weekCounts[uid]?.[LATE_GROUP] || 0) + DAYS.slice(dayIndex + 1).reduce((n, d) => n + Object.entries(locked[d] || {}).filter(([key, u]) => u === uid && isLateKey(key)).length, 0);
+  const shareOf = (uid, group) => ((counts[uid]?.[group] || 0) + (weekCounts[uid]?.[group] || 0)) / (totalOf(counts, uid) + totalOf(weekCounts, uid) + 1);
+  const earlyTomorrow = (person, day) => {
+    const tomorrow = DAYS[DAYS.indexOf(day) + 1];
+    const rule = tomorrow ? person.dayRules?.[tomorrow] : null;
+    return Boolean(rule && ruleShiftsOf(rules, rule.shift).some((x) => x.group === "early") && (person.days || []).includes(tomorrow));
+  };
+
+  // Who should have today's late: the lates of the rest of the week are shared out together, one each, so that Friday is not left with only people who have had one.
+  const planLates = (dayIndex, todaySlots, busyToday) => {
+    const rows = [];
+    DAYS.slice(dayIndex).forEach((d, offset) => {
+      const iso = addDays(mondayIso, dayIndex + offset);
+      if (offset === 0) { for (const s of todaySlots) rows.push({ d, iso, today: true, shift: s.shift }); return; }
+      for (const shift of rules.shifts || []) {
+        if (shift.group !== LATE_GROUP || !shift.essential || !(shift.days || []).includes(d) || openPartOf(dayClosures(closures, iso), shift) === null) continue;
+        for (let i = 0; i < Number(shift.count || 1); i += 1) { const key = slotKeyOf(shift, i); if (!(noCover[d] || []).includes(key) && !locked[d]?.[key]) rows.push({ d, iso, today: false, shift }); }
+      }
+    });
+    if (!rows.some((r) => r.today)) return new Set();
+    const team = people.filter((p) => ((p.mode || "pool") === "pool" || essentialUsualShift(rules, p)) && heldToOneLate(p) && latesOf(p.uid, dayIndex) === 0);
+    const n = rows.length + team.length;
+    const cost = Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => {
+      if (r >= rows.length) return 0;
+      if (c >= team.length) return 10000; // nobody has not had one: the day's own fill decides
+      const { d, iso, today, shift } = rows[r];
+      const p = team[c];
+      const avail = availabilityOn(absences, p.uid, iso);
+      const flex = essentialUsualShift(rules, p);
+      if (!(p.days || []).includes(d) || !avail || !fitsWhole(avail, shift) || !canDo(p, shift, d) || !mayTakeShift(rules, p, shift) || p.dayRules?.[d] || (today && busyToday.has(p.uid))) return BIG;
+      if (p.maxPerWeek?.[LATE_GROUP] != null && Number(p.maxPerWeek[LATE_GROUP]) < 1) return BIG;
+      if (flex) return (p.coverShifts || []).includes(shift.id) ? MOVE_FROM_USUAL : BIG;
+      let v = Math.round(FAIR_WEIGHT * shareOf(p.uid, LATE_GROUP));
+      if (settings.rollFridayLate !== false && d === "fri") v += 200 * (friLate[p.uid] || 0);
+      if (previous[p.uid]?.[d] === LATE_GROUP) v += 15;
+      if (settings.avoidLateThenEarly !== false && earlyTomorrow(p, d)) v += 200;
+      return v + jitter(`${p.uid}|late|${iso}`);
+    }));
+    const pick = assignMin(cost);
+    const planned = new Set();
+    rows.forEach((row, r) => { const c = pick[r]; if (row.today && c >= 0 && c < team.length && cost[r][c] < BIG) planned.add(team[c].uid); });
+    return planned;
+  };
+
   // shifts that belong to someone by their rules (fixed, usual or "only"): the rotation does not touch them
   const reserved = new Set();
   for (const p of people) {
@@ -103,7 +157,7 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
     if (p.mode === "only") (p.onlyShifts || []).forEach((id) => reserved.add(id));
   }
 
-  for (const { day, iso } of weekDates(mondayIso)) {
+  for (const [dayIndex, { day, iso }] of weekDates(mondayIso).entries()) {
     const slots = [];
     const dayClosed = dayClosures(closures, iso); // the surgery closures that fall on this day
     const left = []; // places the coordinator chose to leave empty
@@ -171,14 +225,25 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
       put(slot, uid, "locked", t);
     }
 
+    // someone whose usual shift is essential, in for the whole of it today: fitted with the rotation in step 3, strongly preferring it
+    const flex = present.filter((p) => {
+      const usual = essentialUsualShift(rules, p);
+      const slot = usual && slots.find((s) => s.shift.id === usual.id);
+      return Boolean(slot) && !used.has(p.uid) && !p.dayRules?.[day] && fitsWhole(availOf[p.uid], slot.shift) && canDo(p, slot.shift, day);
+    });
+    const flexShifts = new Set(flex.map((p) => p.shift));
+    const openToPool = (s) => !reserved.has(s.shift.id) || s.shift.essential; // an essential shift whose own person is not in goes round the team
+
     // 2. day rules, fixed, usual and "only" people
     for (const p of present) {
-      if (used.has(p.uid)) continue;
+      if (used.has(p.uid) || flex.includes(p)) continue;
       const dr = p.dayRules?.[day];
       const ruleShifts = dr ? ruleShiftsOf(rules, dr.shift) : [];
       if (dr && ruleShifts.length) {
         // one shift, or any shift of a kind (Early 1 or Early 2): a part shift goes on the later row, so the first row stays whole for someone working all day
-        const free = slots.filter((s) => ruleShifts.some((x) => x.id === s.shift.id) && !assigned[s.key]);
+        const all = slots.filter((s) => ruleShifts.some((x) => x.id === s.shift.id) && !assigned[s.key]);
+        const clear = all.filter((s) => !flexShifts.has(s.shift.id)); // not the supervisor's own, where there is another
+        const free = clear.length ? clear : all;
         const slot = dr.until ? free[free.length - 1] : free[0];
         if (slot) { putPart(slot, p, "rule", dr.until || null); continue; }
       }
@@ -195,7 +260,7 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
     for (const p of [...present].sort((x, y) => String(x.uid).localeCompare(String(y.uid)))) {
       const a = availOf[p.uid];
       if (used.has(p.uid) || (p.mode || "pool") !== "pool" || (a.from === 0 && a.until === 1440)) continue;
-      const open = slots.filter((s) => !assigned[s.key] && !reserved.has(s.shift.id));
+      const open = slots.filter((s) => !assigned[s.key] && openToPool(s) && !flexShifts.has(s.shift.id));
       if (open.some((s) => fitsWhole(a, s.shift) && canDo(p, s.shift, day))) continue;
       let best = null;
       for (const s of open) {
@@ -212,37 +277,44 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
     }
 
     // 3. everyone else rotates through the shifts nobody owns
-    const rotating = slots.filter((s) => !assigned[s.key] && !reserved.has(s.shift.id) && !isLastResort(s.shift));
-    const pool = present.filter((p) => !used.has(p.uid) && (p.mode || "pool") === "pool");
+    const rotating = slots.filter((s) => !assigned[s.key] && openToPool(s) && !isLastResort(s.shift));
+    const pool = present.filter((p) => !used.has(p.uid) && ((p.mode || "pool") === "pool" || flex.includes(p)));
     if (rotating.length && pool.length) {
+      const planned = oneLate ? planLates(dayIndex, rotating.filter((s) => s.shift.group === LATE_GROUP && s.shift.essential), used) : new Set();
       const rows = rotating.length, cols = pool.length;
       const n = rows + cols;
+      // someone left over can still be put on a last-resort shift (the morning desk) afterwards, if their hours allow: leaving over someone who cannot is worse
+      const spareOpen = slots.filter((s) => !assigned[s.key] && isLastResort(s.shift));
+      const canBeSpare = pool.map((p) => spareOpen.some((s) => fitsWhole(availOf[p.uid], s.shift) && canDo(p, s.shift, day)));
       const cost = Array.from({ length: n }, () => new Array(n).fill(0));
       for (let r = 0; r < n; r += 1) {
         for (let c = 0; c < n; c += 1) {
           if (r < rows && c < cols) {
             const slot = rotating[r], person = pool[c], group = slot.shift.group;
             const limit = person.maxPerWeek?.[group];
-            if (!fitsWhole(availOf[person.uid], slot.shift) || !canDo(person, slot.shift, day) || (limit != null && (weekCounts[person.uid]?.[group] || 0) >= Number(limit))) { cost[r][c] = BIG; continue; }
-            const total = totalOf(counts, person.uid) + totalOf(weekCounts, person.uid);
-            const share = ((counts[person.uid]?.[group] || 0) + (weekCounts[person.uid]?.[group] || 0)) / (total + 1);
-            let v = Math.round(FAIR_WEIGHT * share);
-            if (prevGroups[person.uid] === group) v += 25; // the same shift two days running
-            if (previous[person.uid]?.[day] === group) v += 10; // the same shift on the same day last week
-            if (settings.avoidLateThenEarly !== false && prevGroups[person.uid] === "late" && group === "early") v += 60;
-            // tomorrow is already fixed as an early for them (Karen L on a Wednesday), so a late today would be a late then an early
-            if (settings.avoidLateThenEarly !== false && group === "late") {
-              const tomorrow = DAYS[DAYS.indexOf(day) + 1];
-              const rule = tomorrow ? person.dayRules?.[tomorrow] : null;
-              if (rule && ruleShiftsOf(rules, rule.shift).some((x) => x.group === "early") && (person.days || []).includes(tomorrow)) v += 200;
+            if (!fitsWhole(availOf[person.uid], slot.shift) || !canDo(person, slot.shift, day) || !mayTakeShift(rules, person, slot.shift) || (limit != null && (weekCounts[person.uid]?.[group] || 0) >= Number(limit))) { cost[r][c] = BIG; continue; }
+            const secondLate = group === LATE_GROUP && heldToOneLate(person) && latesOf(person.uid, dayIndex) >= 1;
+            if (flex.includes(person)) {
+              if (slot.shift.id === person.shift) cost[r][c] = 0;
+              else cost[r][c] = (person.coverShifts || []).includes(slot.shift.id) ? MOVE_FROM_USUAL + (secondLate ? SECOND_LATE : 0) : BIG;
+              continue;
             }
+            let v = Math.round(FAIR_WEIGHT * shareOf(person.uid, group));
+            if (secondLate) v += SECOND_LATE;
+            else if (group === LATE_GROUP && planned.size && !planned.has(person.uid)) v += PLAN_MISS;
+            v += REPEAT_WEIGHT * (weekCounts[person.uid]?.[group] || 0);
+            if (prevGroups[person.uid] === group) v += 40; // the same shift two days running
+            if (previous[person.uid]?.[day] === group) v += 10; // the same shift on the same day last week
+            if (settings.avoidLateThenEarly !== false && prevGroups[person.uid] === "late" && group === "early") v += 250; // weighed above any fairness or repeat
+            // tomorrow is already fixed as an early for them (Karen L on a Wednesday), so a late today would be a late then an early
+            if (settings.avoidLateThenEarly !== false && group === "late" && earlyTomorrow(person, day)) v += 200;
             if (settings.rollFridayLate !== false && day === "fri" && group === "late") v += FRIDAY_LATE_WEIGHT * (friLate[person.uid] || 0);
             v += jitter(`${person.uid}|${slot.key}|${iso}`);
             cost[r][c] = v;
           } else if (r < rows) {
             cost[r][c] = rotating[r].shift.essential ? ESSENTIAL_EMPTY : 50 + 10 * (Number(rotating[r].shift.dropOrder) || 5); // leave this shift empty: the lower its drop order, the sooner it is given up
           } else if (c < cols) {
-            cost[r][c] = BENCH; // this person has no shift
+            cost[r][c] = flex.includes(pool[c]) ? MOVE_FROM_USUAL + BENCH : canBeSpare[c] || !spareOpen.length ? BENCH : BENCH + NO_SPARE; // this person has no shift
           } else {
             cost[r][c] = 0;
           }
@@ -251,14 +323,21 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
       const pick = assignMin(cost);
       for (let r = 0; r < rows; r += 1) {
         const c = pick[r];
-        if (c >= 0 && c < cols && cost[r][c] < BIG) put(rotating[r], pool[c].uid, "auto");
+        if (c < 0 || c >= cols || cost[r][c] >= BIG) continue;
+        const person = pool[c], slot = rotating[r];
+        if (!flex.includes(person)) { put(slot, person.uid, "auto"); continue; }
+        const own = slot.shift.id === person.shift;
+        put(slot, person.uid, own ? "usual" : "cover");
+        if (!own) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${person.name} is on ${slot.shift.label} instead of ${shiftById(rules, person.shift).label}, because it was needed.` });
       }
     }
 
     // 4. cover for an essential shift that is still empty
     for (const slot of slots) {
       if (assigned[slot.key] || !slot.shift.essential) continue;
-      const coverers = present.filter((p) => p.mode === "usual" && (p.coverShifts || []).includes(slot.shift.id) && mayTakeShift(rules, p, slot.shift) && fitsWhole(availOf[p.uid], slot.shift) && canDo(p, slot.shift, day) && !(p.maxPerWeek?.[slot.shift.group] != null && (weekCounts[p.uid]?.[slot.shift.group] || 0) >= Number(p.maxPerWeek[slot.shift.group])));
+      const coverers = present.filter((p) => p.mode === "usual" && (p.coverShifts || []).includes(slot.shift.id) && mayTakeShift(rules, p, slot.shift) && fitsWhole(availOf[p.uid], slot.shift) && canDo(p, slot.shift, day) && !(p.maxPerWeek?.[slot.shift.group] != null && (weekCounts[p.uid]?.[slot.shift.group] || 0) >= Number(p.maxPerWeek[slot.shift.group]))
+        // someone already on another essential shift stays there: moving them would only move the gap
+        && !Object.keys(assigned).some((k) => assigned[k].uid === p.uid && slots.find((s) => s.key === k)?.shift.essential));
       const free = coverers.find((p) => !used.has(p.uid));
       const stepIn = free || coverers[0];
       if (!stepIn) continue;
@@ -291,7 +370,7 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
     // the closures: say what they did to the day, and who has no shift because of one
     issues.push(...closureNotes(rules, day, iso, dayClosed));
     for (const p of present) {
-      if (used.has(p.uid) || p.mode === "pool" || !p.mode) continue;
+      if (used.has(p.uid) || p.mode === "pool" || !p.mode || flex.includes(p)) continue;
       const mine = p.mode === "only" ? (p.onlyShifts || []) : [p.shift];
       const lost = closedShifts.filter((x) => mine.includes(x.id));
       if (lost.length && lost.length === mine.filter((id) => (rules.shifts || []).some((x) => x.id === id && (x.days || []).includes(day))).length) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${p.name} would be on ${lost.map((x) => x.label).join(" or ")}, which is closed, so has no shift.` });
@@ -313,7 +392,12 @@ export function generateWeek({ rules, mondayIso, absences = [], closures = [], h
         issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${slot.shift.label} is not staffed (${why}).` });
       }
     }
-    const benched = present.filter((p) => !used.has(p.uid) && !tooLittle.has(p.uid) && (p.mode || "pool") === "pool").map((p) => p.uid);
+    // a second late finish is said out loud: it only happens when nobody else could take it, or it was put there by hand
+    for (const [key, a] of Object.entries(assigned)) {
+      if (!isLateKey(key) || !heldToOneLate(byUid[a.uid]) || (weekCounts[a.uid]?.[LATE_GROUP] || 0) < 2) continue;
+      issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${byUid[a.uid].name} has a second late finish this week.` });
+    }
+    const benched = present.filter((p) => !used.has(p.uid) && !tooLittle.has(p.uid) && ((p.mode || "pool") === "pool" || flex.includes(p))).map((p) => p.uid);
     for (const uid of benched) issues.push({ day, iso, severity: "note", text: dayClosed.length ? `${DAY_LABELS[day]}: ${byUid[uid].name} is not needed because of the closure.` : `${DAY_LABELS[day]}: ${byUid[uid].name} has no shift (more people than shifts).` });
 
     out[day] = { iso, slots: assigned, unfilled, ...(dayClosed.length ? { closed: dayClosed } : {}), ...(left.length ? { noCover: left } : {}) };
