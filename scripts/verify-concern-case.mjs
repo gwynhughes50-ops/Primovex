@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  CLOSE_STEPS, PARTIES, receivedInLastMonths, otherKey, partyOf, buildClosePatch, buildStep, buildWithdrawal, closeProblems, closeStepProblems, closeStepsFor, involvedParties, isStatementOnly, liveSteps, orderedSteps, partyState, reviewStatus, sentCount, ukDay, updateChoices, withdrawalOf,
+  CLOSE_STEPS, PARTIES, countsAsDueThisWeek, receivedInLastMonths,otherKey, partyOf, buildClosePatch, buildStep, buildWithdrawal, closeProblems, closeStepProblems, closeStepsFor, involvedParties, isStatementOnly, liveSteps, orderedSteps, partyState, reviewStatus, sentCount, ukDay, updateChoices, withdrawalOf,
 } from "../src/modules/governance/concernCase.js";
 
 let n = 0;
@@ -263,6 +263,16 @@ t("concerns received in the last 12 months are counted, closed ones too, from th
   assert.equal(receivedInLastMonths(list, 1, NOW), 2);
   assert.equal(receivedInLastMonths([], 12, NOW), 0);
   assert.equal(receivedInLastMonths([{ receivedAt: { toDate: () => new Date(2026, 5, 1) } }, { receivedAt: "2026-04-15" }], 12, NOW), 2, "a Firestore timestamp or a date string works");
+});
+
+t("due this week keeps overdue cases, and leaves out closed and far-off ones", () => {
+  assert.equal(countsAsDueThisWeek({ tone: "critical", daysToFinal: -4 }), true, "final response overdue");
+  assert.equal(countsAsDueThisWeek({ tone: "critical", daysToFinal: 20 }), true, "acknowledgement overdue, final response a while off");
+  assert.equal(countsAsDueThisWeek({ tone: "warning", daysToFinal: 25 }), true, "acknowledgement due tomorrow");
+  assert.equal(countsAsDueThisWeek({ tone: "info", daysToFinal: 7 }), true);
+  assert.equal(countsAsDueThisWeek({ tone: "success", daysToFinal: 8 }), false);
+  assert.equal(countsAsDueThisWeek({ tone: "neutral", daysToFinal: null }), false);
+  assert.equal(countsAsDueThisWeek({ closed: true, tone: "success", daysToFinal: -30 }), false);
 });
 
 console.log(`\n${n} passed`);

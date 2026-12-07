@@ -32,6 +32,7 @@ import {
   friendly,
   formatDateInput,
   getConcernMetrics,
+  isConcernDueThisWeek,
   getDeadlineTone,
   recordListeningDiscussion,
   removeInvolvedUser,
@@ -567,7 +568,7 @@ export default function MobileGovernanceConcerns() {
     if (filter === 'all') return concerns;
     if (filter === 'closed') return concerns.filter((c) => c.status === CONCERN_STATUSES.closed);
     if (filter === 'high') return concerns.filter((c) => c.priority === CONCERN_PRIORITIES.high);
-    if (filter === 'overdue') return concerns.filter((c) => getDeadlineTone(c).status === 'critical');
+    if (filter === 'overdue') return concerns.filter((c) => isConcernDueThisWeek(c));
     return concerns.filter((c) => ![CONCERN_STATUSES.closed, CONCERN_STATUSES.archived].includes(c.status));
   }, [concerns, filter]);
 
@@ -606,7 +607,7 @@ export default function MobileGovernanceConcerns() {
 
         <select value={filter} onChange={(e) => setFilter(e.target.value)} className="mt-3 w-full rounded-xl border border-[var(--medtrak-border)] bg-[var(--medtrak-panel)] px-3 py-2.5 text-sm font-semibold">
           <option value="open">Open</option>
-          <option value="overdue">Due / overdue</option>
+          <option value="overdue">Due this week or overdue</option>
           <option value="high">High</option>
           <option value="closed">Closed</option>
           <option value="all">All</option>

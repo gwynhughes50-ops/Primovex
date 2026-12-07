@@ -333,6 +333,15 @@ export function buildClosePatch({ closing = {}, concern = {}, steps = [], learni
   };
 }
 
+// ---- what needs doing this week ----
+
+// An open concern is on this week's list when any of its dates is overdue or nearly due (`tone` is the colour on the case:
+// "critical" or "warning"), or its final response is due within seven days. Overdue ones stay on the list until closed.
+export function countsAsDueThisWeek({ closed = false, tone = "", daysToFinal = null } = {}) {
+  if (closed) return false;
+  return tone === "critical" || tone === "warning" || (daysToFinal !== null && daysToFinal <= 7);
+}
+
 // ---- how many concerns came in ----
 
 // How many concerns were received in the last `months` months, closed ones included (a year's count is for the annual return and for seeing how busy it has been). A concern

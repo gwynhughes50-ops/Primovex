@@ -24,7 +24,7 @@ import { concernEvent } from "@/modules/audit/auditEvents";
 import { AUDIT_TYPE, auditEntry, cleanChanges } from "@/modules/governance/concernAudit";
 import { cleanContact, contactFromForm, hasContact, legacyContact } from "@/modules/governance/concernContact";
 import { cancelFields, cancelProblem, cancelTimelineMessage, isCancelled } from "@/modules/governance/concernMeetings";
-import { STEP_ACTIONS, WITHDRAWN, buildClosePatch, buildStep, buildWithdrawal, otherKey, partyOf, receivedInLastMonths, sentCount, ukDay } from "@/modules/governance/concernCase";
+import { STEP_ACTIONS, WITHDRAWN, buildClosePatch, buildStep, buildWithdrawal, countsAsDueThisWeek, otherKey, partyOf, receivedInLastMonths, sentCount, ukDay } from "@/modules/governance/concernCase";
 import { demoGovernanceCases, demoConcernTimeline, demoLearningActions } from "@/data/demoDataset";
 
 export const CONCERNS_COLLECTION = "governance_concerns";
@@ -179,6 +179,14 @@ export function getDeadlineTone(concern, now = new Date()) {
   if (finalDays <= 3) return { label: `${finalDays} days to final response`, status: "warning" };
   if (finalDays <= 7) return { label: `${finalDays} days to final response`, status: "info" };
   return { label: `${finalDays} days to final response`, status: "success" };
+}
+
+export function isConcernDueThisWeek(concern, now = new Date()) {
+  return countsAsDueThisWeek({
+    closed: [CONCERN_STATUSES.closed, CONCERN_STATUSES.archived].includes(concern?.status),
+    tone: getDeadlineTone(concern, now).status,
+    daysToFinal: daysUntilDate(concern?.finalResponseDueAt, now),
+  });
 }
 
 export function calculateCaseHealth(concern = {}) {
@@ -866,10 +874,7 @@ export function buildGovernancePrompts(concerns = []) {
 export function getConcernMetrics(concerns = []) {
   const open = concerns.filter((c) => ![CONCERN_STATUSES.closed, CONCERN_STATUSES.archived].includes(c.status));
   const overdue = open.filter((c) => getDeadlineTone(c).status === "critical");
-  const dueWeek = open.filter((c) => {
-    const days = daysUntilDate(c.finalResponseDueAt);
-    return days !== null && days >= 0 && days <= 7;
-  });
+  const dueWeek = open.filter((c) => isConcernDueThisWeek(c));
   const high = open.filter((c) => c.priority === CONCERN_PRIORITIES.high);
   const listeningMissing = open.filter((c) => !c.listeningDiscussionOfferedAt);
   const avgHealth = open.length ? Math.round(open.reduce((sum, c) => sum + calculateCaseHealth(c), 0) / open.length) : 100;

@@ -41,6 +41,7 @@ import {
   friendly,
   formatDateInput,
   getConcernMetrics,
+  isConcernDueThisWeek,
   getDeadlineTone,
   getPriorityBadge,
   getStatusBadge,
@@ -701,7 +702,7 @@ export default function GovernanceConcerns() {
     if (filter === "all") return concerns;
     if (filter === "closed") return concerns.filter((c) => c.status === CONCERN_STATUSES.closed);
     if (filter === "high") return concerns.filter((c) => c.priority === CONCERN_PRIORITIES.high);
-    if (filter === "overdue") return concerns.filter((c) => getDeadlineTone(c).status === "critical");
+    if (filter === "overdue") return concerns.filter((c) => isConcernDueThisWeek(c));
     return concerns.filter((c) => ![CONCERN_STATUSES.closed, CONCERN_STATUSES.archived].includes(c.status));
   }, [concerns, filter]);
 
@@ -730,7 +731,7 @@ export default function GovernanceConcerns() {
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <MetricCard label="Open cases" value={metrics.open} tone="sky" />
           <MetricCard label="High priority" value={metrics.high} tone="rose" />
-          <MetricCard label="Due this week" value={metrics.dueWeek} tone="amber" />
+          <MetricCard label="Due this week" value={metrics.dueWeek} tone="amber" helper={metrics.overdue ? `${metrics.overdue} overdue or due today` : "Includes anything overdue"} />
           <MetricCard label="Received, last 12 months" value={metrics.receivedLastYear} tone="slate" />
           <MetricCard label="Case health" value={`${metrics.avgHealth}%`} tone="emerald" />
         </section>
@@ -747,7 +748,7 @@ export default function GovernanceConcerns() {
           <SectionCard
             title="Case Register"
             description="Anonymised concern list. Patient names are not stored."
-            actions={<select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"><option value="open">Open</option><option value="overdue">Due/overdue</option><option value="high">High</option><option value="closed">Closed</option><option value="all">All</option></select>}
+            actions={<select value={filter} onChange={(e) => setFilter(e.target.value)} className="rounded-full border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"><option value="open">Open</option><option value="overdue">Due this week or overdue</option><option value="high">High</option><option value="closed">Closed</option><option value="all">All</option></select>}
           >
             <div className="space-y-3">
               {filtered.length === 0 ? <p className="text-sm text-slate-400">No matching concerns yet.</p> : filtered.map((concern) => {
