@@ -133,6 +133,45 @@ export function buildIncidentDoc({ asset, unit, range, readings, reasons, action
   };
 }
 
+// A reading typed in on the desktop is one temperature, with no minimum or maximum. Outside the safe range it opens
+// the same kind of incident as the phone check, so the same people are told.
+export function deskOutOfRange(temp, range) {
+  const t = finite(temp);
+  const min = finite(range?.min);
+  const max = finite(range?.max);
+  return t !== null && min !== null && max !== null && (t < min || t > max);
+}
+
+export function buildDeskIncidentDoc({ unit, temp, recordedBy = "", actor = {}, measuredAt = new Date() }) {
+  const taken = `${measuredAt.toLocaleDateString("en-GB")} at ${pad(measuredAt.getHours())}:${pad(measuredAt.getMinutes())}`;
+  return {
+    unitId: unit.id,
+    unitName: unit.name,
+    unitType: unit.type || "fridge",
+    siteId: unit.siteId || "",
+    expectedRange: unit.range,
+    observedTemp: Number(temp),
+    summary: `${unit.name} out of range (${Number(temp)}°C)`,
+    details: `A reading of ${Number(temp)}°C was entered on the desktop, taken ${taken}.`,
+    actionsTaken: "",
+    affectedStock: { quarantined: false, discarded: false, movedToBackupUnit: false, stockNotes: "" },
+    status: "open",
+    openedBy: recordedBy || actor.displayName || "Unknown",
+    // the signed-in person: the server only lets whoever saved the incident send its alert
+    openedByUid: actor.uid || null,
+    source: "desktop-reading",
+    resolvedAt: null,
+    resolvedBy: null,
+    resolutionNotes: "",
+  };
+}
+
+// What to tell the person at the desk once the alert has (or has not) gone.
+export function alertSentText(result) {
+  if (result?.sent > 0) return `An incident has been opened and ${result.sent === 1 ? "1 person has" : `${result.sent} people have`} been alerted (${(result.roles || []).join(", ")}).`;
+  return "An incident has been opened, but nobody could be alerted automatically. Tell the Practice Manager now.";
+}
+
 // Is a check due: a weekday afternoon onwards. (A practice closed at the weekend isn't nagged.)
 export function isCheckTime(now = new Date(), afterHour = 12) {
   const day = now.getDay();

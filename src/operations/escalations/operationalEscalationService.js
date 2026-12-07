@@ -1,51 +1,27 @@
+// Who "Report an issue" on the phone goes to, and any reports an older version saved on this phone without sending.
+// The people for each area are decided on the server (functions/services/teamReportService.js): keep the names in step.
 const STORAGE_KEY = "primovex.operational.escalations.v1";
 
 export const DOMAIN_ROUTING = {
-  facilities: { team: "Caretaker / Facilities", priority: "medium" },
-  cleaning: { team: "Cleaning Team", priority: "medium" },
-  inventory: { team: "Nursing Team", priority: "medium" },
-  cold_chain: { team: "Nursing Team", priority: "high" },
-  governance: { team: "Concerns Team", priority: "high" },
-  it: { team: "IT / System Administrator", priority: "medium" },
-  workforce: { team: "Management Team", priority: "medium" },
+  facilities: { team: "Caretaker / Facilities" },
+  cleaning: { team: "Cleaning Team" },
+  inventory: { team: "Nursing Team" },
+  cold_chain: { team: "Nursing Team and Practice Manager" },
+  governance: { team: "Concerns Team" },
+  it: { team: "System Administrator" },
+  workforce: { team: "Practice Manager" },
 };
 
 function readAll() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch { return []; }
 }
-function writeAll(rows) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
-  window.dispatchEvent(new CustomEvent("primovex:operational-escalations-changed"));
-}
+
 export function getOperationalEscalations() { return readAll(); }
-export function createOperationalEscalation(payload, actor = {}) {
-  const route = DOMAIN_ROUTING[payload.domain] || DOMAIN_ROUTING.workforce;
-  const entry = {
-    id: crypto.randomUUID(),
-    status: "raised",
-    createdAt: new Date().toISOString(),
-    createdBy: actor.displayName || actor.email || "Unknown user",
-    domain: payload.domain,
-    objectType: payload.objectType || payload.domain,
-    objectId: payload.objectId || "",
-    title: payload.title || "Operational issue",
-    note: payload.note || "",
-    ownerTeam: payload.ownerTeam || route.team,
-    priority: payload.priority || route.priority,
-    dueAt: payload.dueAt || null,
-    history: [{ status: "raised", at: new Date().toISOString(), by: actor.displayName || actor.email || "Unknown user", note: payload.note || "" }],
-  };
-  const rows = [entry, ...readAll()];
-  writeAll(rows);
-  return entry;
-}
-export function resolveOperationalEscalation(id, actor = {}) {
-  const rows = readAll().map((item) => item.id === id ? {
-    ...item,
-    status: "resolved",
-    resolvedAt: new Date().toISOString(),
-    resolvedBy: actor.displayName || actor.email || "Unknown user",
-    history: [...(item.history || []), { status: "resolved", at: new Date().toISOString(), by: actor.displayName || actor.email || "Unknown user" }],
-  } : item);
-  writeAll(rows);
+
+// the ones nobody else has ever seen
+export function getUnsentReports() { return readAll().filter((item) => item.status !== "resolved"); }
+
+export function removeOperationalEscalation(id) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(readAll().filter((item) => item.id !== id)));
+  window.dispatchEvent(new CustomEvent("primovex:operational-escalations-changed"));
 }

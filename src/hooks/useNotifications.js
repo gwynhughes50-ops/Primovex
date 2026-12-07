@@ -13,7 +13,7 @@ import {
   serverTimestamp,
   getDocs,
 } from "firebase/firestore";
-import { buildSnoozeUpdate, NOTIFICATION_STATUS, summariseNotifications } from "@/services/notificationCentreService";
+import { buildSnoozeUpdate, keptByClearAll, NOTIFICATION_STATUS, summariseNotifications } from "@/services/notificationCentreService";
 import { db } from "@/lib/firebase";
 import { isSafeSyntheticMode } from "@/config/platformMode";
 import { retireStaleDueNotifications } from "@/services/dueNotificationReconcile";
@@ -131,7 +131,7 @@ export default function useNotifications(uid) {
    */
   const clearAll = useCallback(async () => {
     if (!uid) return;
-    if (isSafeSyntheticMode()) { setRows([]); return; }
+    if (isSafeSyntheticMode()) { setRows((current) => current.filter((row) => keptByClearAll(row))); return; }
 
     // safer than relying on React state: re-fetch ids to delete
     const colRef = collection(db, "users", uid, "notifications");
@@ -142,6 +142,7 @@ export default function useNotifications(uid) {
     let ops = 0;
 
     for (const d of snap.docs) {
+      if (keptByClearAll(d.data())) continue;
       batch.delete(d.ref);
       ops += 1;
 

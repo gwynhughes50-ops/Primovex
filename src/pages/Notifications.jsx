@@ -12,9 +12,8 @@ import StatusBadge from "@/components/common/StatusBadge";
 import NotificationItem from "@/components/notifications/NotificationItem";
 
 import { Icons } from "@/config/medtrakIcons";
-import useNotificationSettings from "@/hooks/useNotificationSettings";
 import useNotifications from "@/hooks/useNotifications";
-import { normalizeNotification } from "@/services/notificationCentreService";
+import { keptByClearAll, normalizeNotification } from "@/services/notificationCentreService";
 import { openNotification as openNotificationItem } from "@/messaging/openNotification";
 import { isTauriRuntime } from "@/release/updateService";
 import { isDesktopAlertsEnabled, setDesktopAlertsEnabled } from "@/desktop/alerts/alertRules";
@@ -28,20 +27,13 @@ const tabs = [
 
 export default function Notifications() {
   const navigate = useNavigate();
-  const { user, can } = useAuth();
+  const { user } = useAuth();
   const uid = user?.uid || null;
   const [activeTab, setActiveTab] = useState("active");
-  // The corner alert only exists in the desktop app, for the SAR and Concerns teams.
-  const showDesktopAlertsToggle = isTauriRuntime() && (can("governance.manageSars") || can("governance.concernsTeam"));
+  // The corner pop-up only exists in the desktop app.
+  const showDesktopAlertsToggle = isTauriRuntime();
+  const [confirmClear, setConfirmClear] = useState(false);
   const [desktopAlertsOn, setDesktopAlertsOn] = useState(() => (uid ? isDesktopAlertsEnabled(uid) : true));
-
-  const {
-    settings,
-    setEmailEnabled,
-    setPushEnabled,
-    setLowStockEmail,
-    setIncidentEmail,
-  } = useNotificationSettings(uid);
 
   const {
     rows,
@@ -55,9 +47,6 @@ export default function Notifications() {
   } = useNotifications(uid);
 
   const canShow = !!uid;
-  const showLowStockToggle = typeof settings?.lowStockEmail === "boolean";
-  const showIncidentToggle = typeof settings?.incidentEmail === "boolean";
-
   const visibleRows = useMemo(() => {
     if (activeTab === "snoozed") return summary?.snoozed || [];
     if (activeTab === "completed") return summary?.completed || [];
@@ -65,6 +54,7 @@ export default function Notifications() {
   }, [activeTab, summary]);
 
   const counts = summary?.counts || { critical: 0, high: 0, routine: 0, info: 0, total: 0 };
+  const clearable = (rows || []).filter((row) => !keptByClearAll(row)).length;
 
   const openNotification = (notification) => {
     openNotificationItem(normalizeNotification(notification), navigate);
@@ -80,15 +70,23 @@ export default function Notifications() {
         actions={
           <div className="flex flex-wrap gap-2">
             <StatusBadge status="info">Unread: {unreadCount || 0}</StatusBadge>
-            <Button
-              variant="outline"
-              className="rounded-full border-slate-700/70 bg-slate-950/40 text-slate-200 hover:bg-slate-800"
-              onClick={clearAll}
-              disabled={!canShow || (rows?.length || 0) === 0}
-            >
-              <Icons.trash className="mr-2 h-4 w-4" />
-              Clear all
-            </Button>
+            {confirmClear ? (
+              <>
+                <span className="self-center text-sm text-slate-200">Delete {clearable} for good? Unread urgent ones are kept.</span>
+                <Button variant="outline" className="rounded-full border-rose-400/50 bg-rose-500/10 text-rose-100 hover:bg-rose-500/20" onClick={async () => { await clearAll(); setConfirmClear(false); }}>Yes, delete</Button>
+                <Button variant="outline" className="rounded-full border-slate-700/70 bg-slate-950/40 text-slate-200 hover:bg-slate-800" onClick={() => setConfirmClear(false)}>Cancel</Button>
+              </>
+            ) : (
+              <Button
+                variant="outline"
+                className="rounded-full border-slate-700/70 bg-slate-950/40 text-slate-200 hover:bg-slate-800"
+                onClick={() => setConfirmClear(true)}
+                disabled={!canShow || clearable === 0}
+              >
+                <Icons.trash className="mr-2 h-4 w-4" />
+                Clear all
+              </Button>
+            )}
           </div>
         }
       />
@@ -130,52 +128,16 @@ export default function Notifications() {
       </div>
 
       {activeTab === "settings" ? (
-        <SectionCard title="Notification Settings" description="These preferences are stored per user and saved automatically.">
+        <SectionCard title="Notification Settings" description="How Primovex gets your attention. It does not send email.">
           <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
-              <div>
-                <div className="font-semibold text-slate-50">Email alerts</div>
-                <div className="mt-0.5 text-xs text-slate-400">Low stock + important events via email</div>
-              </div>
-              <Checkbox checked={!!settings?.emailEnabled} onCheckedChange={(v) => setEmailEnabled(!!v)} disabled={!canShow} />
-            </div>
-
-            {showLowStockToggle && (
-              <div className="flex items-center justify-between rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
-                <div>
-                  <div className="font-semibold text-slate-50">Low stock emails</div>
-                  <div className="mt-0.5 text-xs text-slate-400">Send email when items fall below minimum</div>
-                </div>
-                <Checkbox checked={!!settings?.lowStockEmail} onCheckedChange={(v) => setLowStockEmail?.(!!v)} disabled={!canShow || !settings?.emailEnabled} />
-              </div>
-            )}
-
-            {showIncidentToggle && (
-              <div className="flex items-center justify-between rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
-                <div>
-                  <div className="font-semibold text-slate-50">Incident emails</div>
-                  <div className="mt-0.5 text-xs text-slate-400">Send email for temperature incidents</div>
-                </div>
-                <Checkbox checked={!!settings?.incidentEmail} onCheckedChange={(v) => setIncidentEmail?.(!!v)} disabled={!canShow || !settings?.emailEnabled} />
-              </div>
-            )}
-
-            <div className="flex items-center justify-between rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
-              <div>
-                <div className="font-semibold text-slate-50">Push notifications</div>
-                <div className="mt-0.5 text-xs text-slate-400">Future device alerts. Critical items will remain calm and role-aware.</div>
-              </div>
-              <Checkbox checked={!!settings?.pushEnabled} onCheckedChange={(v) => setPushEnabled(!!v)} disabled={!canShow} />
-            </div>
-
             {showDesktopAlertsToggle && (
-              <div className="flex items-center justify-between rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
                 <div>
-                  <div className="font-semibold text-slate-50">Desktop alerts for overdue SARs and concerns</div>
+                  <div className="font-semibold text-slate-50">Corner pop-up on this computer</div>
                   <div className="mt-0.5 text-xs text-slate-400">
-                    A small window in the bottom-right corner of this computer when a SAR or concern is overdue or due within 2 days.
+                    A small window in the bottom-right corner for fridge and compliance alerts, new notifications, and anything of yours that is overdue, due soon or running out.
                     It shows for 15 seconds, then again every hour (weekdays, 8am to 6pm) until you snooze or dismiss it. It only ever shows counts.
-                    This setting applies to this computer.
+                    Turning it off turns off the fridge and compliance pop-ups too.
                   </div>
                 </div>
                 <Checkbox
@@ -188,6 +150,9 @@ export default function Notifications() {
                 />
               </div>
             )}
+            <div className="rounded-xl border border-slate-800/70 bg-slate-950/40 p-4 text-sm text-slate-300">
+              Alerts on your phone are switched on in Primovex on the phone, under your profile in <strong>Phone alerts</strong>.
+            </div>
           </div>
         </SectionCard>
       ) : (

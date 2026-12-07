@@ -17,7 +17,8 @@ const DEFAULT_ROLES = ["Practice Manager"];
 const BATCH = 400;
 
 const tidy = (value, max) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-const degrees = (value) => (Number.isFinite(Number(value)) ? `${Number(value)}°C` : "");
+// a missing reading is left out (Number(null) is 0, which would read as "0°C")
+const degrees = (value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? `${Number(value)}°C` : "");
 
 function buildFridgeAlert({ incident, incidentId, recipientUid }) {
   const range = incident.expectedRange && Number.isFinite(Number(incident.expectedRange.min)) ? ` The safe range is ${degrees(incident.expectedRange.min)} to ${degrees(incident.expectedRange.max)}.` : "";

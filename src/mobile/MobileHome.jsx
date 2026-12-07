@@ -1,11 +1,12 @@
-import { AlertTriangle, ArrowLeft, ArrowRight, Building2, CheckCircle2, Clock3, Package, Search, ShieldCheck, UserRound, FileWarning, ClipboardCheck, MessageSquarePlus, UsersRound, Nfc, FileText } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Building2, CheckCircle2, Package, Search, ShieldCheck, UserRound, FileWarning, ClipboardCheck, MessageSquarePlus, UsersRound, Nfc, FileText } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import useStock from "@/hooks/useStock";
 import { useAuth } from "@/contexts/AuthContext";
 import useOperationsSummary from "@/operations/hooks/useOperationsSummary";
 import useRoomOperationalContext from "@/operations/hooks/useRoomOperationalContext";
 import usePracticeManagerOverview from "./usePracticeManagerOverview";
-import { getOperationalEscalations } from "@/operations/escalations/operationalEscalationService";
+import { getUnsentReports } from "@/operations/escalations/operationalEscalationService";
+import UnsentReports from "./UnsentReports";
 import ReleaseUpdateCard from "@/release/ReleaseUpdateCard";
 import MfaSetup from "@/components/security/MfaSetup";
 import PhoneAlerts from "./PhoneAlerts";
@@ -58,13 +59,12 @@ export default function MobileHome({ mode="home", onNavigate, onScan, onSearch, 
   const facility = facilitiesData();
   const rooms = facility.rooms || [];
   const maintenance = (facility.maintenance || facility.maintenanceTasks || []).filter(x => !["complete","completed","closed"].includes(String(x.status||"").toLowerCase()));
-  const [escalations, setEscalations] = useState(() => getOperationalEscalations());
+  const [unsent, setUnsent] = useState(() => getUnsentReports());
   useEffect(() => {
-    const refresh = () => setEscalations(getOperationalEscalations());
+    const refresh = () => setUnsent(getUnsentReports());
     window.addEventListener("primovex:operational-escalations-changed", refresh);
     return () => window.removeEventListener("primovex:operational-escalations-changed", refresh);
   }, []);
-  const openEscalations = escalations.filter(x => x.status !== "resolved");
   const first = String(displayName||"").split(" ")[0] || "there";
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -199,7 +199,7 @@ export default function MobileHome({ mode="home", onNavigate, onScan, onSearch, 
   const managementCount = governance.buckets.management.length;
   const executiveCount = governance.buckets.executive.length;
   const operationalCount = governance.buckets.operational.length;
-  const attentionCount = priorities.length + managementCount + executiveCount + openEscalations.length;
+  const attentionCount = priorities.length + managementCount + executiveCount + unsent.length;
   const statusCopy = executiveCount
     ? "Governance requires executive oversight today."
     : managementCount
@@ -212,7 +212,6 @@ export default function MobileHome({ mode="home", onNavigate, onScan, onSearch, 
     { label:"Governance", icon:FileWarning, value: executiveCount + managementCount, helper: executiveCount ? `${executiveCount} executive oversight` : `${operationalCount} operational`, tone: executiveCount ? "critical" : managementCount ? "warning" : "healthy" },
     { label:"Inventory", icon:Package, value: low.length + expiry.total, helper: (low.length + expiry.total) ? `${low.length} low, ${expiry.total} expiring` : "stable", tone: (low.length + expiry.total) ? "warning" : "healthy", action:()=>onNavigate?.("stock") },
     { label:"Facilities", icon:Building2, value:maintenance.length, helper: maintenance.length ? "open issues" : "operating normally", tone:maintenance.length ? "warning" : "healthy", action:()=>onNavigate?.("facilities") },
-    { label:"Escalations", icon:UsersRound, value:openEscalations.length, helper: openEscalations.length ? "awaiting team action" : "none open", tone:openEscalations.length ? "info" : "healthy" },
   ];
 
   return (
@@ -244,7 +243,7 @@ export default function MobileHome({ mode="home", onNavigate, onScan, onSearch, 
 
       <Section title="Operational health">
         <div className="grid grid-cols-2 gap-3">
-          {domains.map(({label,icon:Icon,value,helper,tone,action}) => <button key={label} onClick={action} className="rounded-xl border border-[var(--medtrak-border)] bg-[var(--medtrak-bg)] p-2.5 text-left">
+          {domains.map(({label,icon:Icon,value,helper,tone,action}) => <button key={label} onClick={action} className="rounded-xl border border-[var(--medtrak-border)] bg-[var(--medtrak-bg)] p-2.5 text-left last:odd:col-span-2">
             <div className="flex items-center justify-between"><Icon className="h-5 w-5 text-[var(--medtrak-accent)]"/><ToneDot tone={tone}/></div>
             <p className="mt-3 text-sm font-bold">{label}</p><p className="text-2xl font-bold">{value}</p><p className="text-xs text-[var(--medtrak-muted)]">{helper}</p>
           </button>)}
@@ -267,7 +266,7 @@ export default function MobileHome({ mode="home", onNavigate, onScan, onSearch, 
         <Quick icon={Building2} label="Open Facilities" onClick={() => onNavigate?.("facilities")}/>
       </div>
 
-      <Section title="Recent operational changes"><div className="flex items-center gap-3 py-2"><Clock3 className="h-5 w-5 text-[var(--medtrak-accent)]"/><div><b>{openEscalations.length ? `${openEscalations.length} issue${openEscalations.length===1?"":"s"} routed to teams` : "Operations current"}</b><p className="text-sm text-[var(--medtrak-muted)]">Use Primovex AI for the live practice brief</p></div></div></Section>
+      <UnsentReports />
     </Page>
   );
 }

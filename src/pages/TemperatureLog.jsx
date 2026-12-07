@@ -39,6 +39,8 @@ import FridgeIncidentSheet from "@/components/temperature/FridgeIncidentSheet";
 import { canSetUpFridges } from "@/modules/temperature/fridgeSetup";
 import { isQuarantined } from "@/modules/temperature/fridgeIncidents";
 import { ARCHIVE_REASONS, activeReadings, archivedLine, isArchived } from "@/modules/temperature/readingArchive";
+import { alertSentText, buildDeskIncidentDoc, deskOutOfRange } from "@/mobile/fridgeCheck";
+import { sendFridgeAlert } from "@/modules/temperature/fridgeAlertClient";
 import { archiveReading, restoreReading } from "@/modules/temperature/readingArchiveService";
 
 /* =========================================================
@@ -231,6 +233,7 @@ function TemperatureLogTab() {
   // Modal
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [alertNotice, setAlertNotice] = useState("");
   const [newReading, setNewReading] = useState({
     datetime: "",
     siteId: "main_branch",
@@ -517,6 +520,21 @@ function TemperatureLogTab() {
     } catch (err) {
       console.error("TemperatureLog save error:", err);
       setSaveError("Failed to save reading. Check Firestore rules and try again.");
+      return;
+    }
+
+    // out of range: open an incident and tell the fridge alert people, as the phone check does
+    setAlertNotice("");
+    if (!deskOutOfRange(tempNum, unit?.range)) return;
+    try {
+      const incident = await addDocResendSafe(collection(db, INCIDENTS_COLLECTION), {
+        ...buildDeskIncidentDoc({ unit, temp: tempNum, recordedBy: newReading.recordedBy, actor, measuredAt }),
+        openedAt: serverTimestamp(),
+      });
+      setAlertNotice(`${unit.name} is out of range. ${alertSentText(await sendFridgeAlert(incident.id))}`);
+    } catch (err) {
+      console.error("Fridge incident could not be saved", err);
+      setAlertNotice(`${unit.name} is out of range. The reading was saved, but the incident could not be raised. Tell the Practice Manager now.`);
     }
   };
 
@@ -543,6 +561,15 @@ function TemperatureLogTab() {
           Log Temperature
         </Button>
       </div>
+
+      {alertNotice && (
+        <Card className="border border-amber-400/40 bg-amber-500/10 p-4" role="alert">
+          <div className="flex items-start justify-between gap-3 text-sm font-semibold text-amber-50">
+            <span>{alertNotice}</span>
+            <button type="button" className="text-xs underline" onClick={() => setAlertNotice("")}>Dismiss</button>
+          </div>
+        </Card>
+      )}
 
       {/* Out-of-range banner */}
       {outOfRangeLatest.length > 0 && (
@@ -899,6 +926,8 @@ function TemperatureIncidentsTab() {
   const [units, setUnits] = useState([]);
   const [incidents, setIncidents] = useState([]);
   const [actionId, setActionId] = useState(null); // an incident being acted on (quarantine, stock, clear)
+  const [alertNotice, setAlertNotice] = useState("");
+  const { user: signedInUser, displayName: signedInName } = useAuth();
 
   const [siteFilter, setSiteFilter] = useState("__ALL__");
   const [statusFilter, setStatusFilter] = useState("open"); // open | resolved | all
@@ -1044,7 +1073,7 @@ function TemperatureIncidentsTab() {
     }
 
     try {
-      await addDocResendSafe(collection(db, INCIDENTS_COLLECTION), {
+      const incident = await addDocResendSafe(collection(db, INCIDENTS_COLLECTION), {
         unitId: unit.id,
         unitName: unit.name,
         unitType: unit.type,
@@ -1066,8 +1095,10 @@ function TemperatureIncidentsTab() {
 
         status: "open",
         openedAt: serverTimestamp(),
-        openedBy: newIncident.openedBy.trim() || "",
-        openedByUid: newIncident.openedByUid || "",
+        openedBy: newIncident.openedBy.trim() || signedInName || "",
+        // the signed-in person sends the alert (the server checks it); the person picked is kept beside it
+        openedByUid: signedInUser?.uid || "",
+        reportedByUid: newIncident.openedByUid || "",
 
         resolvedAt: null,
         resolvedBy: null,
@@ -1076,6 +1107,7 @@ function TemperatureIncidentsTab() {
 
       resetModal();
       setIsOpenModal(false);
+      setAlertNotice(alertSentText(await sendFridgeAlert(incident.id)));
     } catch (e) {
       console.error("Create incident error:", e);
       setModalError("Failed to create incident. Check Firestore rules.");
@@ -1152,6 +1184,15 @@ function TemperatureIncidentsTab() {
           New Incident
         </Button>
       </div>
+
+      {alertNotice && (
+        <Card className="border border-amber-400/40 bg-amber-500/10 p-4" role="alert">
+          <div className="flex items-start justify-between gap-3 text-sm font-semibold text-amber-50">
+            <span>{alertNotice}</span>
+            <button type="button" className="text-xs underline" onClick={() => setAlertNotice("")}>Dismiss</button>
+          </div>
+        </Card>
+      )}
 
       {/* Mini stats */}
       <div className="grid gap-3 sm:grid-cols-2">

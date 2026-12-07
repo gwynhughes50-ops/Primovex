@@ -26,6 +26,7 @@
     "test:orb-actions": "esbuild scripts/verify-orb-actions.mjs --bundle --platform=node --format=esm --alias:@=./src --outfile=work/verify-orb-actions.bundle.mjs && node work/verify-orb-actions.bundle.mjs",
     "test:clinflow-intelligence": "node scripts/verify-clinflow-intelligence.mjs",
     "test:governed-audit": "node scripts/verify-governed-audit.mjs",
+    "test:alert-fixes": "esbuild scripts/verify-alert-fixes.mjs --bundle --platform=node --format=esm --alias:@=./src --alias:firebase/firestore=./scripts/stubs/timestampStub.js --outfile=work/verify-alert-fixes.bundle.mjs && node work/verify-alert-fixes.bundle.mjs",
     "test:desktop-alerts": "esbuild scripts/verify-desktop-alerts.mjs --bundle --platform=node --format=esm --outfile=work/verify-desktop-alerts.bundle.mjs && node work/verify-desktop-alerts.bundle.mjs",
     "test:stock-expiry": "esbuild scripts/verify-stock-expiry.mjs --bundle --platform=node --format=esm --outfile=work/verify-stock-expiry.bundle.mjs && node work/verify-stock-expiry.bundle.mjs",
     "test:org-chart": "node scripts/verify-org-chart.mjs",

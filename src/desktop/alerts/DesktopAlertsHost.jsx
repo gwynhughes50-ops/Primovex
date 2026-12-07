@@ -10,7 +10,7 @@ import { isTauriRuntime } from "@/release/updateService";
 import useExpirySettings from "@/hooks/useExpirySettings";
 import { getExpirySettings, summariseStockAlerts } from "@/lib/stockAlerts";
 import { normalizeStockItemCategory } from "@/services/stockService";
-import { isCardMessage } from "@/messaging/messageCard";
+import { isActionAlert, isPersonMessage } from "@/messaging/messageCard";
 import { SAR_STATUSES } from "@/modules/governance/services/sarService";
 import { CONCERN_STATUSES } from "@/modules/governance/services/concernService";
 import { retireStaleDueNotifications } from "@/services/dueNotificationReconcile";
@@ -41,7 +41,7 @@ const OPEN_CONCERN_STATUSES = [
 
 // Watches the open SARs and concerns for the people on those teams, and the
 // stock list for everyone who can view inventory, and when something is
-// overdue / due within two days / expired / expiring soon / out of stock / low,
+// overdue / due within two days / expired / expiring soon / out of stock / low, or a fridge or compliance alert arrives,
 // asks the desktop shell to show the corner alert (see src-tauri/src/lib.rs and
 // src/alert). Renders nothing. Only runs in the desktop app; the alert holds
 // counts only. What counts as an expiring or low stock item is decided in
@@ -133,11 +133,11 @@ export default function DesktopAlertsHost() {
       onSnapshot(
         query(collection(db, "users", uid, "notifications"), orderBy("createdAt", "desc"), limit(50)),
         (snap) => {
-          const unread = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((row) => row.read !== true && !isCardMessage(row));
+          const unread = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((row) => row.read !== true && !isPersonMessage(row));
           // a due or overdue notice for a case that has since been closed is out of date: complete it rather than pop it up
           retireStaleDueNotifications(uid, unread).then((gone) => {
             const live = gone.length ? unread.filter((row) => !gone.includes(row.id)) : unread;
-            rows.current.notifications = summariseNotifications(live).active.map((row) => ({ id: row.id, priority: row.priority }));
+            rows.current.notifications = summariseNotifications(live).active.map((row) => ({ id: row.id, priority: row.priority, act: isActionAlert(row) }));
             evaluateRef.current();
           });
         },

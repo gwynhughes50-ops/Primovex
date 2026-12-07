@@ -265,10 +265,6 @@ export default function AdminDashboard() {
     return () => unsub?.();
   }, []);
 
-  // Notifications scaffold state
-  const [pushEnabled, setPushEnabled] = useState(false);
-  const [emailEnabled, setEmailEnabled] = useState(true);
-
   // Firestore activity feed
   const [activityRows, setActivityRows] = useState([]);
   const [activityLoading, setActivityLoading] = useState(true);
@@ -1108,39 +1104,6 @@ export default function AdminDashboard() {
                   </CardContent>
                 </Card>
 
-                <Card className="rounded-2xl border border-slate-800/70 bg-slate-900/60 text-slate-100 backdrop-blur">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Bell className="h-5 w-5 text-teal-300" />
-                      Notifications
-                    </CardTitle>
-                    <CardDescription className="text-slate-300/80">
-                      Basic settings scaffold (we can wire to Firebase + device push later).
-                    </CardDescription>
-                  </CardHeader>
-
-                  <CardContent className="space-y-4">
-                    <div className="flex items-center justify-between rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
-                      <div>
-                        <div className="font-semibold text-slate-50">Email alerts</div>
-                        <div className="text-xs text-slate-400 mt-0.5">Low stock + critical alerts via email</div>
-                      </div>
-                      <Checkbox checked={emailEnabled} onCheckedChange={(v) => setEmailEnabled(!!v)} />
-                    </div>
-
-                    <div className="flex items-center justify-between rounded-xl border border-slate-800/70 bg-slate-950/40 p-4">
-                      <div>
-                        <div className="font-semibold text-slate-50">Push notifications</div>
-                        <div className="text-xs text-slate-400 mt-0.5">Requires device registration (future)</div>
-                      </div>
-                      <Checkbox checked={pushEnabled} onCheckedChange={(v) => setPushEnabled(!!v)} />
-                    </div>
-
-                    <div className="text-xs text-slate-400">
-                      Next step: store these settings in Firestore per user or per practice.
-                    </div>
-                  </CardContent>
-                </Card>
               </div>
             }
           />

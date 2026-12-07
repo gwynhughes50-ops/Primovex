@@ -61,6 +61,12 @@ export function getNotificationPriority(notification, now = new Date()) {
   return NOTIFICATION_PRIORITY.info;
 }
 
+// "Clear all" deletes for good, so an urgent notification nobody has read yet stays.
+export function keptByClearAll(row, now = new Date()) {
+  if (!row || row.read === true || row.status === NOTIFICATION_STATUS.completed) return false;
+  return [NOTIFICATION_PRIORITY.critical, NOTIFICATION_PRIORITY.high].includes(getNotificationPriority(row, now));
+}
+
 export function getPriorityLabel(priority) {
   if (priority === NOTIFICATION_PRIORITY.critical) return "Critical";
   if (priority === NOTIFICATION_PRIORITY.high) return "High";

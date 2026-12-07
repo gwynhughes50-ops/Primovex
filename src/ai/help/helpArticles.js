@@ -264,7 +264,7 @@ export const HELP_ARTICLES = [
     steps: [
       "Go to Temperature in the left menu.",
       "Press \"Log temperature\" and choose the fridge or freezer.",
-      "Enter the reading and save. If it's outside the unit's range Primovex flags it.",
+      "Enter the reading and save. If it's outside the unit's range, Primovex opens an incident and alerts the people ticked for fridge alerts. The page says how many were told.",
     ],
     tip: "Connected sensors record readings by themselves where they're set up.",
     open: { label: "Open Temperature", route: "/temperature" },
@@ -280,7 +280,7 @@ export const HELP_ARTICLES = [
     where: "desktop",
     steps: [
       "Check the fridge and the stock inside it, and follow the practice's cold chain procedure first.",
-      "In Primovex go to Temperature and press \"New incident\" to record it, with the affected stock and the actions you took.",
+      "A reading outside the range opens an incident by itself. For a problem with no reading, go to Temperature and press \"New incident\", with the affected stock and the actions you took. Either way the fridge alert people are told.",
       "When it's dealt with, open the incident and press \"Resolve incident\" and add the resolution notes (they're required).",
     ],
     tip: "Primovex records and reminds; the clinical decision about the stock is yours and the practice's procedure.",
@@ -933,6 +933,9 @@ export const HELP_ARTICLES = [
       "Press a quick reply (\"Done\", \"On it\", \"Will do\"), or \"Reply\" to type a short one. Replies can't contain numbers, dates, email addresses or phone numbers, which stops most patient details, but not a name, so never put a patient's name in one. Press \"Dismiss\" when you've read it, or \"Snooze\" to be reminded in an hour, later today or tomorrow morning.",
       "The cross just puts it aside for now. On the phone a \"Messages\" button brings it back.",
       "On a computer you can also press the \"Notifications\" bell at the top right to see everything, including deadline reminders (SARs and concerns) and your own \"remind me later\" reminders.",
+      "In the desktop app a small pop-up in the bottom-right corner also tells you about fridge and compliance alerts, even when Primovex is minimised. Turn it on or off under Notifications > Settings.",
+      "\"Clear all\" asks first, and keeps urgent notifications you have not read.",
+      "To report a problem to a team from the phone, press \"Report an issue\" or \"Raise issue\", choose the area and press Send. It goes into that team's Inbox.",
     ],
     open: { label: "Open notifications", route: "/notifications" },
     related: ["check-kit-phone"],

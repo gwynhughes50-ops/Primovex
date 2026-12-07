@@ -94,14 +94,19 @@ export function summariseDueItems({ sars = [], concerns = [], stock = [], notifi
     items.push({ kind: "stock", id: alert.id, state: alert.state, key: `stock:${alert.id}` });
   }
   // `notifications` is the person's own unread, not-snoozed notifications the host picked out:
-  // [{ id, priority }], priority being "critical" | "high" | "routine" | "info". A message sent to
-  // them (a team message, a reminder) shows up here, not only under the bell.
+  // [{ id, priority, act }], priority being "critical" | "high" | "routine" | "info". A reminder sent to
+  // them shows up here, not only under the bell. `act` is a fridge or compliance alert someone has to act on.
   for (const note of notifications) {
     if (!note?.id) continue;
+    if (note.act) {
+      items.push({ kind: "act", id: note.id, state: "urgent", key: `act:${note.id}` });
+      continue;
+    }
     items.push({ kind: "notification", id: note.id, state: ["critical", "high"].includes(note.priority) ? "urgent" : "new", key: `notification:${note.id}` });
   }
   const count = (kind, state) => items.filter((i) => i.kind === kind && i.state === state).length;
   const counts = {
+    actUrgent: count("act", "urgent"),
     sarOverdue: count("sar", "overdue"),
     sarSoon: count("sar", "soon"),
     concernOverdue: count("concern", "overdue"),
@@ -130,10 +135,11 @@ export function buildAlertPayload({ displayName, counts }) {
   const c = {
     sarOverdue: 0, sarSoon: 0, concernOverdue: 0, concernSoon: 0,
     stockExpired: 0, stockOut: 0, stockSoon: 0, stockLow: 0,
-    notificationUrgent: 0, notificationNew: 0,
+    notificationUrgent: 0, notificationNew: 0, actUrgent: 0,
     ...counts,
   };
   const lines = [];
+  if (c.actUrgent) lines.push({ tone: "danger", text: `${plural(c.actUrgent, "fridge or compliance alert", "fridge or compliance alerts")} to act on` });
   if (c.concernOverdue) lines.push({ tone: "danger", text: `${plural(c.concernOverdue, "concern", "concerns")} overdue` });
   if (c.sarOverdue) lines.push({ tone: "danger", text: `${plural(c.sarOverdue, "SAR", "SARs")} overdue` });
   if (c.stockExpired) lines.push({ tone: "danger", text: `${plural(c.stockExpired, "stock item", "stock items")} expired` });
@@ -159,7 +165,9 @@ export function buildAlertPayload({ displayName, counts }) {
   const urgent = c.concernOverdue + c.sarOverdue + c.stockExpired + c.stockOut + c.notificationUrgent > 0;
 
   // Governance-only alerts keep their original wording.
-  const title = governance === 0 && stock === 0 && notifications > 0
+  const title = c.actUrgent
+    ? `${name ? `Hi ${name}` : "Hi"}, an alert needs action now`
+    : governance === 0 && stock === 0 && notifications > 0
     ? `${name ? `Hi ${name}` : "Hi"}, you have ${urgent ? "urgent " : "new "}notifications`
     : stock === 0
     ? `${name ? `Hi ${name}` : "Hi"}, ${urgent ? "you have overdue items" : "you have items due soon"}`
@@ -176,6 +184,8 @@ export function buildAlertPayload({ displayName, counts }) {
   // Only notifications (or mostly): open the notifications page.
   const notificationWeight = c.notificationUrgent * 2 + c.notificationNew;
   if (notificationWeight > Math.max(sarWeight, concernWeight, stockWeight)) openPath = "/notifications";
+  // an alert to act on comes before everything else
+  if (c.actUrgent) openPath = "/notifications";
   return { title, lines: shown, openPath };
 }
 
@@ -207,9 +217,10 @@ export function snoozeUntil(action, nowMs = Date.now()) {
   return null;
 }
 
-export const EMPTY_ALERT_STATE = { snoozedUntil: 0, dismissedKeys: [], lastShownAt: 0, lastShownKeys: [] };
+export const EMPTY_ALERT_STATE = { snoozedUntil: 0, dismissedKeys: [], lastShownAt: 0, lastShownKeys: [], actShownKeys: [] };
 
 // Whether the alert should pop up now.
+//  - a fridge or compliance alert not shown before: straight away, even through a snooze
 //  - snoozed: nothing until the snooze ends
 //  - dismissed: nothing, until something new turns up that was not on the
 //    list when it was dismissed
@@ -218,9 +229,12 @@ export const EMPTY_ALERT_STATE = { snoozedUntil: 0, dismissedKeys: [], lastShown
 export function shouldShowAlert({ summary, state = EMPTY_ALERT_STATE, now = Date.now() }) {
   if (!summary || summary.total === 0) return false;
   if (!isWithinAlertHours(now)) return false;
-  if ((state.snoozedUntil || 0) > now) return false;
 
   const dismissed = new Set(state.dismissedKeys || []);
+  const actSeen = new Set(state.actShownKeys || []);
+  if (summary.keys.some((k) => k.startsWith("act:") && !actSeen.has(k) && !dismissed.has(k))) return true;
+
+  if ((state.snoozedUntil || 0) > now) return false;
   if (summary.keys.every((k) => dismissed.has(k))) return false;
 
   const sinceShown = now - (state.lastShownAt || 0);
@@ -236,7 +250,10 @@ function cap(keys) {
 }
 
 export function afterShown(state, summary, now = Date.now()) {
-  return { ...state, snoozedUntil: 0, lastShownAt: now, lastShownKeys: cap(summary.keys) };
+  const actShownKeys = cap([...new Set([...(state.actShownKeys || []), ...summary.keys.filter((k) => k.startsWith("act:"))])]);
+  // an alert that broke through a snooze does not cancel the snooze
+  const snoozedUntil = (state.snoozedUntil || 0) > now ? state.snoozedUntil : 0;
+  return { ...state, snoozedUntil, lastShownAt: now, lastShownKeys: cap(summary.keys), actShownKeys };
 }
 
 // Snoozing also clears "last shown" so the alert returns as soon as the snooze ends.

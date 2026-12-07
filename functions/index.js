@@ -39,6 +39,7 @@ const { reviewSummary } = require("./services/rotaReviewService");
 const { rotaRequest } = require("./services/rotaRequestService");
 const { runRetention } = require("./services/retentionService");
 const { sendTeamMessage, findColleagues } = require("./services/teamMessageService");
+const { sendTeamReport } = require("./services/teamReportService");
 const { replyToMessage } = require("./services/messageReplyService");
 const { raiseFridgeAlert } = require("./services/fridgeAlertService");
 const { getOrbCapabilities } = require("./services/orbScope");
@@ -891,6 +892,37 @@ exports.orbTeamMessage = onCall({ region: "europe-west2", timeoutSeconds: 30 }, 
       metadata: { role: result.role || null, recipients: result.sent },
     },
   }).catch((error) => console.error("Team message audit failed", { message: error?.message }));
+  return result;
+});
+
+// "Report an issue" on the phone for anything but the building: into the Inbox of the team for that area.
+// Refuses patient details; limited per person; audited by area and count, never the words.
+exports.reportToTeam = onCall({ region: "europe-west2", timeoutSeconds: 30 }, async (request) => {
+  assertSignedIn(request);
+  const snapshot = await db.collection("users").doc(request.auth.uid).get();
+  if (!snapshot.exists) throw new HttpsError("failed-precondition", "A Primovex user profile is required.");
+  const profile = snapshot.data() || {};
+  if (profile.active === false) throw new HttpsError("permission-denied", "This account is not active.");
+  const result = await sendTeamReport({
+    db,
+    callerUid: request.auth.uid,
+    callerName: profile.displayName || profile.email || "A colleague",
+    data: { area: request.data?.area, title: request.data?.title, note: request.data?.note, dueOn: request.data?.dueOn },
+  });
+  appendGovernedAuditEvent({
+    db,
+    auth: request.auth,
+    profile,
+    data: {
+      action: "issue.team.report",
+      module: "operations",
+      targetType: "team",
+      targetId: String(result.area).slice(0, 60),
+      summary: "An issue was reported to a team",
+      classification: "operational",
+      metadata: { area: result.area, recipients: result.sent },
+    },
+  }).catch((error) => console.error("Team report audit failed", { message: error?.message }));
   return result;
 });
 
