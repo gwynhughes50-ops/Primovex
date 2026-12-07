@@ -1,6 +1,6 @@
 // Changes Primovex can suggest for a built week, each one a click to apply. Worked out from the rota rules by plain logic (no AI, nothing leaves Primovex): every swap of two people's shifts on a day, and
 // every move onto an empty shift, is tried; one is offered only when it makes something better, breaks no rule and leaves no new gap. Places fixed by hand are never moved.
-import { DAYS, DAY_LABELS, LATE_GROUP, availabilityOn, essentialUsualShift, groupLabel, latesAreTheirJob, oneLateEach, partTimes, ruleCoversShift, shiftById, weekDates } from "./rotaModel.js";
+import { DAYS, DAY_LABELS, LATE_GROUP, availabilityOn, groupLabel, keptTo, latesAreTheirJob, oneLateEach, partTimes, ruleCoversShift, shiftById, weekDates } from "./rotaModel.js";
 import { shiftIdOfKey } from "./rotaEngine.js";
 import { checkWeek, setPlace, slotsOfDay } from "./rotaWeek.js";
 import { takeProblem } from "./rotaSwap.js";
@@ -31,10 +31,10 @@ function measure(rules, week, absences, history) {
         m.lates[p.uid] = (m.lates[p.uid] || 0) + 1;
         m.uneven += history?.counts?.[p.uid]?.[LATE_GROUP] || 0;
       }
-      const usual = essentialUsualShift(rules, p);
-      if (usual && usual.id !== shift.id && !p.dayRules?.[day] && daySlots.some((s) => s.shift.id === usual.id)) m.away.add(`${p.uid}|${day}`);
+      const kept = keptTo(rules, p);
+      if (kept.length && !kept.includes(shift.id) && !p.dayRules?.[day] && daySlots.some((s) => kept.includes(s.shift.id))) m.away.add(`${p.uid}|${day}`);
       // someone who rotates: how often they have each kind of shift
-      if ((p.mode || "pool") === "pool") {
+      if ((p.mode || "pool") === "pool" && !kept.length) {
         const id = `${p.uid}|${shift.group}`;
         m.groups[id] = (m.groups[id] || 0) + 1;
         if (prev[p.uid] === shift.group) m.running.add(`${p.uid}|${day}`);
@@ -64,8 +64,9 @@ function compare(rules, before, after, history) {
     if (oneLateEach(rules) && was > 1 && now < was) add(fixes, "second-late", uid, `${name(uid)} has a late ${times(now) || "not at all"} instead of ${times(was)}`);
     if (oneLateEach(rules) && now > 1 && now > was) add(costs, "second-late", uid, `${name(uid)} would have a late ${times(now)}`);
   }
-  for (const id of before.away) if (!after.away.has(id)) add(fixes, "usual", id, `${name(id.split("|")[0])} stays on their usual shift on ${dayOf(id)}`);
-  for (const id of after.away) if (!before.away.has(id)) add(costs, "usual", id, `${name(id.split("|")[0])} would be off their usual shift on ${dayOf(id)}`);
+  const theirs = (uid) => (keptTo(rules, (rules.people || []).find((p) => p.uid === uid)).length === 1 ? "their usual shift" : "one of their normal shifts");
+  for (const id of before.away) if (!after.away.has(id)) { const uid = id.split("|")[0]; add(fixes, "usual", id, `${name(uid)} stays on ${theirs(uid)} on ${dayOf(id)}`); }
+  for (const id of after.away) if (!before.away.has(id)) { const uid = id.split("|")[0]; add(costs, "usual", id, `${name(uid)} would be off ${theirs(uid).replace("one of their", "their")} on ${dayOf(id)}`); }
   for (const id of before.lateEarly) if (!after.lateEarly.has(id)) add(fixes, "late-early", id, `No early after a late for ${name(id.split("|")[0])} on ${dayOf(id)}`);
   for (const id of after.lateEarly) if (!before.lateEarly.has(id)) add(costs, "late-early", id, `${name(id.split("|")[0])} would have an early after a late on ${dayOf(id)}`);
   for (const id of new Set([...Object.keys(before.groups), ...Object.keys(after.groups)])) {

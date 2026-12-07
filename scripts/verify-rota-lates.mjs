@@ -1,7 +1,7 @@
 // The supervisor is mostly on 8 to 4.30, nobody has two late finishes in a week, the same shift does not keep coming round, and the changes Primovex suggests for a built week are safe ones.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DAYS, DEFAULT_SETTINGS, DEFAULT_SHIFTS, addDays, essentialUsualShift, newPerson, oneLateEach, shiftById } from "../src/modules/rota/rotaModel.js";
+import { DAYS, DEFAULT_SETTINGS, DEFAULT_SHIFTS, addDays, essentialUsualShift, keptTo, newPerson, oneLateEach, shiftById } from "../src/modules/rota/rotaModel.js";
 import { generateWeek, generateWeeks, shiftIdOfKey } from "../src/modules/rota/rotaEngine.js";
 import { checkWeek, historyBefore, setPlace, withNames } from "../src/modules/rota/rotaWeek.js";
 import { swapPlaces, takeProblem } from "../src/modules/rota/rotaSwap.js";
@@ -213,6 +213,66 @@ t("the page offers the setting and the suggestions, with Apply and Undo; no AI i
   assert.match(read("../src/components/rota/RotaSuggestions.jsx"), />Apply<\/button>/);
   assert.match(read("../src/components/rota/RotaSuggestions.jsx"), />Undo<\/button>|\/>Undo<\/button>/);
   assert.doesNotMatch(read("../src/modules/rota/rotaSuggest.js"), /from "firebase|fetch\(|httpsCallable/);
+});
+
+// "Normally only on these shifts": Dave rotates, but is meant to be on the 8.00 and 8.30 shifts
+const NORMAL = ["early1", "early2", "admin3", "desk"];
+const keptRules = makeRules({ mode: "pool", shift: "", coverShifts: [], keepTo: NORMAL });
+const keptYear = generateWeeks({ rules: keptRules, firstMonday: FIRST, weeks: 52, absences: year });
+const daveDays = (weeks) => weeks.flatMap((week) => DAYS.map((day) => ({ week, day, place: places(week, day).find((p) => p.uid === "dave") })).filter((x) => x.place));
+
+t("someone kept to the 8.00 and 8.30 shifts is on one of them unless nobody else can take another", () => {
+  const away = daveDays(keptYear).filter((x) => !NORMAL.includes(x.place.shiftId));
+  assert.ok(away.length / daveDays(keptYear).length < 0.03, `off their shifts on ${away.length} of ${daveDays(keptYear).length} days`);
+  for (const { week, day, place } of away) {
+    const dave = keptRules.people[0];
+    for (const other of places(week, day).filter((p) => NORMAL.includes(p.shiftId))) {
+      const who = keptRules.people.find((p) => p.uid === other.uid);
+      const swap = swapPlaces({ rules: keptRules, weeks: { [week.mondayIso]: withNames(week, keptRules) }, absences: year, a: { monday: week.mondayIso, day, key: place.key }, b: { monday: week.mondayIso, day, key: other.key } });
+      assert.ok(!swap.ok || takeProblem(keptRules, dave, shiftById(keptRules, other.shiftId), day) || takeProblem(keptRules, who, shiftById(keptRules, place.shiftId), day), `${week.mondayIso} ${day}: Dave on ${place.shiftId} could swap with ${who.name}`);
+    }
+  }
+  const loose = generateWeeks({ rules: makeRules({ mode: "pool", shift: "", coverShifts: [] }), firstMonday: FIRST, weeks: 8 });
+  assert.ok(daveDays(loose).some((x) => !NORMAL.includes(x.place.shiftId)), "without the setting they rotate like anyone else");
+});
+
+t("they still step onto another shift when the day needs it", () => {
+  const monday = FIRST;
+  const only = { ...keptRules, people: keptRules.people.filter((p) => ["dave", "emily", "kim", "lewis"].includes(p.uid)) };
+  const week = generateWeek({ rules: only, mondayIso: monday });
+  const dave = places(week, "mon").find((p) => p.uid === "dave");
+  assert.ok(dave, "has a shift");
+  assert.equal(places(week, "mon").filter((p) => shiftById(only, p.shiftId).essential).length, 4, "all four people are on essential shifts");
+  const short = { ...keptRules, people: keptRules.people.filter((p) => p.uid === "dave") };
+  const alone = generateWeek({ rules: { ...short, shifts: short.shifts.filter((x) => x.id === "admin2" || x.id === "desk") }, mondayIso: monday });
+  assert.equal(places(alone, "mon").find((p) => p.uid === "dave").shiftId, "desk", "a normal shift when nothing essential needs them");
+  const midOnly = generateWeek({ rules: { ...short, shifts: short.shifts.filter((x) => x.id === "mid") }, mondayIso: monday });
+  assert.equal(places(midOnly, "mon").find((p) => p.uid === "dave").shiftId, "mid");
+  assert.ok(midOnly.issues.every((i) => i.severity === "note" || !/Mid/.test(i.text)));
+});
+
+t("a week already built with them on Mid is offered the swap", () => {
+  const week = withNames(generateWeek({ rules: keptRules, mondayIso: FIRST }), keptRules);
+  const mid = places(week, "tue").find((p) => p.shiftId === "mid");
+  const own = places(week, "tue").find((p) => p.uid === "dave");
+  const slots = week.days.tue.slots;
+  [slots[mid.key], slots[own.key]] = [slots[own.key], slots[mid.key]]; // Dave on Mid, the person who had it on Dave's shift
+  assert.ok(checkWeek(keptRules, week).some((i) => /Dave is on Mid, which is not one of their normal shifts/.test(i.text)));
+  const offered = suggestChanges({ rules: keptRules, week });
+  const swap = offered.find((x) => x.day === "tue" && x.fixes.some((f) => /Dave stays on one of their normal shifts/.test(f)));
+  assert.ok(swap, offered.map((x) => x.title).join("; "));
+  assert.ok(NORMAL.includes(places(swap.week, "tue").find((p) => p.uid === "dave").shiftId));
+});
+
+t("it works with a usual shift too, and is ignored for fixed people", () => {
+  const r = makeRules({ keepTo: ["early2", "admin3"] });
+  const dave = r.people[0];
+  assert.deepEqual(keptTo(r, dave), ["early1", "early2", "admin3"]);
+  assert.equal(takeProblem(r, dave, shiftById(r, "admin3"), "tue"), "");
+  assert.deepEqual(keptTo(r, { ...dave, mode: "fixed" }), []);
+  for (const week of generateWeeks({ rules: r, firstMonday: FIRST, weeks: 8 })) {
+    for (const x of daveDays([week])) assert.ok(keptTo(r, dave).includes(x.place.shiftId), `${week.mondayIso} ${x.day} ${x.place.shiftId}`);
+  }
 });
 
 console.log(`\n${n} passed`);

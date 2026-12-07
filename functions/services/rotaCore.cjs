@@ -77,6 +77,14 @@ var latesAreTheirJob = (rules, person) => {
   return false;
 };
 var essentialUsualShift = (rules, person) => person?.mode === "usual" ? (rules?.shifts || []).find((s) => s.id === person.shift && s.essential) || null : null;
+var keptTo = (rules, person) => {
+  const mode = person?.mode || "pool";
+  if (mode !== "pool" && mode !== "usual") return [];
+  const ticked = (person?.keepTo || []).filter((id) => (rules?.shifts || []).some((s) => s.id === id));
+  if (ticked.length) return [.../* @__PURE__ */ new Set([...mode === "usual" && person.shift ? [person.shift] : [], ...ticked])];
+  const usual = essentialUsualShift(rules, person);
+  return usual ? [usual.id] : [];
+};
 var ownersOnDay = (rules, shift, day) => (rules?.people || []).filter((p) => (p.days || []).includes(day) && ((p.mode === "fixed" || p.mode === "usual") && p.shift === shift.id || p.mode === "only" && (p.onlyShifts || []).includes(shift.id)));
 var isOwned = (rules, shift) => (rules?.people || []).some((p) => (p.mode === "fixed" || p.mode === "usual") && p.shift === shift.id || p.mode === "only" && (p.onlyShifts || []).includes(shift.id));
 var isLastResort = (shift) => shift?.lastResort === true || shift?.lastResort === void 0 && shift?.id === "desk2";
@@ -299,8 +307,8 @@ function checkWeek(rules, week, absences = []) {
       const limit = p.maxPerWeek?.[shift.group];
       if (limit != null && weekCount[a.uid][shift.group] > Number(limit)) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${who} has more than ${limit} ${shift.group} shift${Number(limit) === 1 ? "" : "s"} this week.` });
       if (shift.group === LATE_GROUP && oneLateEach(rules) && !latesAreTheirJob(rules, p) && weekCount[a.uid][shift.group] > 1 && !(limit != null && Number(limit) <= 1)) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${who} has a second late finish this week.` });
-      const usual = essentialUsualShift(rules, p);
-      if (usual && usual.id !== shift.id && !p.dayRules?.[day] && daySlots.some((x) => x.shift.id === usual.id)) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} is on ${shift.label}, not their usual ${usual.label}.` });
+      const kept = keptTo(rules, p);
+      if (kept.length && !kept.includes(shift.id) && !p.dayRules?.[day] && daySlots.some((x) => kept.includes(x.shift.id))) issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} is on ${shift.label}, ${kept.length === 1 ? `not their usual ${shiftById(rules, kept[0]).label}` : "which is not one of their normal shifts"}.` });
       if (rules.settings?.avoidLateThenEarly !== false && prev[a.uid] === "late" && shift.group === "early") issues.push({ day, iso, severity: "note", text: `${DAY_LABELS[day]}: ${who} has an early after a late.` });
     }
     for (const [uid, count] of Object.entries(seen)) if (count > 1) issues.push({ day, iso, severity: "gap", text: `${DAY_LABELS[day]}: ${people[uid]?.name || "Someone"} is on ${count} shifts.` });
@@ -345,7 +353,7 @@ function takeProblem(rules, person, shift, day) {
   const label = (id) => shiftById(rules, id)?.label || "their shift";
   if (mode === "pool" && isOwned(rules, shift) && !shift.essential && !isLastResort(shift)) return `${person.name} does not do ${shift.label}: it belongs to others on the rota`;
   if (mode === "fixed" && person.shift !== shift.id) return `${person.name} is always on ${label(person.shift)}`;
-  if (mode === "usual" && person.shift !== shift.id && !(person.coverShifts || []).includes(shift.id)) return `${person.name} does not step in on ${shift.label}`;
+  if (mode === "usual" && person.shift !== shift.id && !(person.coverShifts || []).includes(shift.id) && !keptTo(rules, person).includes(shift.id)) return `${person.name} does not step in on ${shift.label}`;
   if (mode === "only" && !(person.onlyShifts || []).includes(shift.id)) return `${person.name} only works particular shifts, and ${shift.label} is not one of them`;
   if (!mayTakeShift(rules, person, shift)) return `${shift.label} is only for ${onlyOwnersOf(rules, shift).map((o) => o.name).join(" and ")}`;
   const rule = person.dayRules?.[day];

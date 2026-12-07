@@ -62,6 +62,17 @@ export const latesAreTheirJob = (rules, person) => {
 // not in, their shift goes round the team like any other essential shift. (A usual shift that is not essential, such as the desk, simply goes unstaffed when they cover something else.)
 export const essentialUsualShift = (rules, person) => (person?.mode === "usual" ? (rules?.shifts || []).find((s) => s.id === person.shift && s.essential) || null : null);
 
+// The shifts someone is normally on (the supervisor: the 8.00 and 8.30 shifts). For people who rotate or have a usual shift: those ticked under "Normally only on" (with their usual shift), or else a
+// usual shift that is essential. They are put on any other shift only when nobody else can take it. Empty = no preference. People who are always on one shift, or on "only these shifts", are already held.
+export const keptTo = (rules, person) => {
+  const mode = person?.mode || "pool";
+  if (mode !== "pool" && mode !== "usual") return [];
+  const ticked = (person?.keepTo || []).filter((id) => (rules?.shifts || []).some((s) => s.id === id));
+  if (ticked.length) return [...new Set([...(mode === "usual" && person.shift ? [person.shift] : []), ...ticked])];
+  const usual = essentialUsualShift(rules, person);
+  return usual ? [usual.id] : [];
+};
+
 export const emptyRules = () => ({ shifts: DEFAULT_SHIFTS.map((s) => ({ ...s })), people: [], settings: { ...DEFAULT_SETTINGS } });
 
 // A person's rules, with sensible blanks. `uid` and `name` come from the staff list.
@@ -73,6 +84,7 @@ export const newPerson = (uid, name) => ({
   onlyShifts: [], // for "only"
   coverShifts: [], // for "usual": what they can step in on
   cannotDo: [], // shifts they never do
+  keepTo: [], // for "pool" and "usual": the shifts they are normally on; another only when nobody else can
   earliest: {}, // per day: "09:00" means they cannot start before 9
   latest: {}, // per day: "18:30" means they must finish by 6.30
   maxPerWeek: {}, // per shift group: { late: 1 }

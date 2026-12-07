@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { listStaffDirectory } from "@/services/staffDirectoryService";
-import { DAYS, DAY_LABELS, DAY_SHORT, MODES, ROTA_SITES, TIME_CHOICES, checkRules, groupLabel, groupsOf, inStandardOrder, newPerson, siteOfShift, timeLabel, isLastResort, daysWithNoShift, essentialUsualShift } from "@/modules/rota/rotaModel";
+import { DAYS, DAY_LABELS, DAY_SHORT, MODES, ROTA_SITES, TIME_CHOICES, checkRules, groupLabel, groupsOf, inStandardOrder, newPerson, siteOfShift, timeLabel, isLastResort, daysWithNoShift, essentialUsualShift, keptTo } from "@/modules/rota/rotaModel";
 import { saveRules } from "@/modules/rota/rotaService";
 import { groupColour, initials, personColour, tint } from "./rotaStyle";
 
@@ -51,12 +51,19 @@ function PersonCard({ person, rules, onChange, onRemove, canManage }) {
             <select value={person.shift} disabled={!canManage} onChange={(e) => set({ shift: e.target.value })} className={`${FIELD} mt-1 block w-full max-w-md font-normal`}><option value="">Choose a shift</option>{shifts.map((s) => <option key={s.id} value={s.id}>{shiftText(s)}</option>)}</select>
           </label>
         )}
-        {person.mode === "usual" && essentialUsualShift(rules, person) && <p className="text-xs text-[var(--medtrak-muted)]">{person.name} is normally on {essentialUsualShift(rules, person).label}, and is moved to a shift ticked below only when the day needs it. When {person.name} is not in, {essentialUsualShift(rules, person).label} goes round the team.</p>}
+        {person.mode === "usual" && essentialUsualShift(rules, person) && !(person.keepTo || []).length && <p className="text-xs text-[var(--medtrak-muted)]">{person.name} is normally on {essentialUsualShift(rules, person).label}, and is moved to a shift ticked below only when the day needs it. When {person.name} is not in, {essentialUsualShift(rules, person).label} goes round the team.</p>}
         {person.mode === "usual" && (
           <div><p className="text-xs font-bold">Can step in on (when an essential shift would otherwise be empty)</p><div className="mt-1 flex flex-wrap gap-3">{shifts.filter((s) => s.essential && s.id !== person.shift).map((s) => <Check key={s.id} checked={(person.coverShifts || []).includes(s.id)} disabled={!canManage} onChange={(on) => set({ coverShifts: toggled(person.coverShifts, s.id, on) })}>{s.label}</Check>)}</div></div>
         )}
         {person.mode === "only" && (
           <div><p className="text-xs font-bold">The shifts they work</p><div className="mt-1 flex flex-wrap gap-3">{shifts.map((s) => <Check key={s.id} checked={(person.onlyShifts || []).includes(s.id)} disabled={!canManage} onChange={(on) => set({ onlyShifts: toggled(person.onlyShifts, s.id, on) })}>{shiftText(s)}</Check>)}</div></div>
+        )}
+        {(person.mode === "pool" || person.mode === "usual") && (
+          <div>
+            <p className="text-xs font-bold">Normally only on these shifts (leave all unticked for any shift)</p>
+            <div className="mt-1 flex flex-wrap gap-3">{shifts.filter((s) => !isLastResort(s) && !(person.mode === "usual" && s.id === person.shift)).map((s) => <Check key={s.id} checked={(person.keepTo || []).includes(s.id)} disabled={!canManage} onChange={(on) => set({ keepTo: toggled(person.keepTo, s.id, on) })}>{shiftText(s)}</Check>)}</div>
+            {(person.keepTo || []).length > 0 && <p className="mt-1 text-xs text-[var(--medtrak-muted)]">{person.name} is put on {keptTo(rules, person).map((id) => rules.shifts.find((s) => s.id === id)?.label).join(", ")}, and on another shift only when nobody else can take it{person.mode === "usual" ? " (and only one ticked under \"Can step in on\")" : ""}.</p>}
+          </div>
         )}
         <div><p className="text-xs font-bold">Never does</p><div className="mt-1 flex flex-wrap gap-3">{shifts.map((s) => <Check key={s.id} checked={(person.cannotDo || []).includes(s.id)} disabled={!canManage} onChange={(on) => set({ cannotDo: toggled(person.cannotDo, s.id, on) })}>{s.label}</Check>)}</div></div>
         <div>
@@ -111,7 +118,7 @@ function PersonCard({ person, rules, onChange, onRemove, canManage }) {
 }
 
 function ShiftsEditor({ rules, onChange, canManage }) {
-  const used = (id) => rules.people.some((p) => p.shift === id || (p.onlyShifts || []).includes(id) || (p.coverShifts || []).includes(id) || (p.cannotDo || []).includes(id) || Object.values(p.dayRules || {}).some((r) => r.shift === id));
+  const used = (id) => rules.people.some((p) => p.shift === id || (p.onlyShifts || []).includes(id) || (p.coverShifts || []).includes(id) || (p.cannotDo || []).includes(id) || (p.keepTo || []).includes(id) || Object.values(p.dayRules || {}).some((r) => r.shift === id));
   const setShift = (i, patch) => onChange({ ...rules, shifts: rules.shifts.map((s, k) => (k === i ? { ...s, ...patch } : s)) });
   const [problem, setProblem] = useState("");
   const move = (i, by) => { const next = [...rules.shifts]; const j = i + by; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; onChange({ ...rules, shifts: next }); };
