@@ -1,3 +1,4 @@
+import StatementPage from "@/modules/governance/components/StatementPage";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { featureOn } from "@/config/featureFlags";
 
@@ -77,6 +78,7 @@ export default function DesktopApp() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/statement/:token" element={<StatementPage />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/demo" element={<DemoMode />} />
       <Route path="/loading" element={<LoadingPage />} />

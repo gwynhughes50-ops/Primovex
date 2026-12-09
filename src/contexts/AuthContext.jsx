@@ -323,6 +323,7 @@ export function AuthProvider({ children }) {
       displayName,
       isAdmin,
       platformMode,
+      moduleToggles,
       isSyntheticMode: isSafeSyntheticMode(platformMode),
       loading: loading || profileLoading,
       error,

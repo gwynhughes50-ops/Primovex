@@ -11,5 +11,11 @@ function moduleEnabledFor(practiceConfig, domain, uid) {
 
 const clinFlowEnabledFor = (practiceConfig, uid) => moduleEnabledFor(practiceConfig, "clinflow", uid);
 const documentsEnabledFor = (practiceConfig, uid) => moduleEnabledFor(practiceConfig, "documents", uid);
+const statementsEnabledFor = (practiceConfig, uid) => moduleEnabledFor(practiceConfig, "statements", uid);
+// Clinician statements are written by people who are not signed in, so what they may do depends on the switch being on for anyone (everyone, or "only me" for testing), not on who they are.
+const statementsSwitchedOn = (practiceConfig) => {
+  const toggle = practiceConfig?.moduleToggles?.statements;
+  return Boolean(toggle) && (toggle.disabled === false || (Array.isArray(toggle.allowUids) && toggle.allowUids.length > 0));
+};
 
-module.exports = { clinFlowEnabledFor, documentsEnabledFor, moduleEnabledFor };
+module.exports = { clinFlowEnabledFor, documentsEnabledFor, moduleEnabledFor, statementsEnabledFor, statementsSwitchedOn };

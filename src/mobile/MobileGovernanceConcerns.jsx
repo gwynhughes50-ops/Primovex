@@ -8,6 +8,7 @@ import { subscribeUsers } from '@/services/adminUserService';
 import ConcernAuditTrail from '@/modules/governance/components/ConcernAuditTrail';
 import ConcernMeetings from '@/modules/governance/components/ConcernMeetings';
 import { CaseReviewPanel, ConcernCloseWizard, ConcernUpdateWizard, useCaseSteps } from '@/modules/governance/components/ConcernWizards';
+import StatementsPanel from '@/modules/governance/components/StatementsPanel';
 import {
   CONCERN_OUTCOME_LABELS,
   CONCERN_RAISED_BY_CONTACT_METHODS,
@@ -350,6 +351,7 @@ function ConcernDetailSheet({ concern, actor, onClose, isTeam, isPartner, isAdmi
           </div>
         )}
         <CaseReviewPanel concern={concern} steps={caseSteps} actor={actor} onUpdate={isTeam ? () => setShowUpdate(true) : undefined} />
+        <StatementsPanel concern={concern} canRead={isTeam} />
 
         {isTeam && (
           <div className="mt-3 flex gap-2">

@@ -24,6 +24,10 @@ import {
   withdrawCaseStep,
 } from "@/modules/governance/services/concernService";
 import { printHtmlDocument } from "@/lib/printHtmlDocument";
+import { useAuth } from "@/contexts/AuthContext";
+import { moduleMode } from "@/core/identity/moduleAccess";
+import { askForStatement, statementError } from "@/modules/governance/statementClient";
+import { REQUEST_DAYS, cleanConcernLines } from "@/modules/governance/statementModel";
 import { LETTER_RECIPIENTS, LETTER_WAYS, buildLongerLetter, letterHtml, letterProblems } from "@/modules/governance/concernLetter";
 import {
   ASKED_BY, ASKED_FOR, LEARNING, closeStepsFor, isStatementOnly, LFE_STATUSES, OUTCOMES, RESPONSE_HOW, SENT_WHAT, STEP_ACTIONS,
@@ -185,7 +189,9 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
   const [done, setDone] = useState("");
   const set = (patch) => { setProblems([]); setForm((f) => ({ ...f, ...patch })); };
 
-  const choices = useMemo(() => updateChoices(concern, steps), [concern, steps]);
+  const { moduleToggles, user: signedInUser } = useAuth();
+  const statementsOn = moduleMode("statements", moduleToggles?.statements, signedInUser?.uid) !== "off";
+  const choices = useMemo(() => updateChoices(concern, steps, new Date(), { statements: statementsOn }), [concern, steps, statementsOn]);
   const review = useMemo(() => reviewStatus(concern, steps), [concern, steps]);
   const groups = useMemo(() => [...new Set(choices.map((c) => c.group))], [choices]);
   const chosen = choices.find((c) => c.key === choice) || null;
@@ -194,7 +200,31 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
   const partyName = party === "other" ? String(form.partyName || "").trim() || "them" : partyOf(party, steps)?.short || "";
   const involvedIds = concern?.involvedUserIds || [];
 
-  function pick(key) { setChoice(key); setProblems([]); setDone(""); setForm({ date: today, outcome: "", what: "draft_response", way: "letter" }); }
+  function pick(key) { setChoice(key); setProblems([]); setDone(""); setForm({ date: today, outcome: "", what: "draft_response", way: "letter", lines: [""], dueOn: plusDays(today, 14) }); }
+
+  // asking a clinician for a statement: the server makes the link (it is shown once, here), and tells the clinician in Primovex if they have an account
+  async function askStatement() {
+    const lines = cleanConcernLines(form.lines);
+    const person = users.find((u) => u.id === form.clinician);
+    const typedName = String(form.clinicianName || "").trim();
+    const found = [];
+    if (!form.clinician) found.push("Choose who you are asking.");
+    if (form.clinician === "other" && !typedName) found.push("Type their name.");
+    if (!lines.length) found.push("Write the concern or concerns they are asked to respond to.");
+    if (form.dueOn && form.dueOn < today) found.push("The date it is wanted by has already gone.");
+    setProblems(found);
+    if (found.length) return;
+    setBusy(true);
+    try {
+      const made = await askForStatement({ concernId: concern.id, clinicianUid: form.clinician === "other" ? "" : form.clinician, clinicianName: form.clinician === "other" ? typedName : "", concerns: lines, dueOn: form.dueOn || "" });
+      const email = form.clinician === "other" ? String(form.clinicianEmail || "").trim() : person?.email || "";
+      set({ created: { ...made, name: form.clinician === "other" ? typedName : person?.displayName || person?.email || "them", email } });
+    } catch (error) {
+      setProblems([statementError(error)]);
+    } finally { setBusy(false); }
+  }
+  const mailtoFor = (created) => `mailto:${encodeURIComponent(created.email || "").replace(/%40/g, "@")}?subject=${encodeURIComponent(`A statement is needed for concern ${concern.reference || ""}`.trim())}&body=${encodeURIComponent(
+    `Hello,\n\nThe practice needs a statement from you for concern ${concern.reference || ""}. Please use this link to write it. It saves as you go. When it is finished you sign and send it in Primovex on your phone.\n\n${created.url}\n\nThe link works until ${ukDay(created.expiresOn)}. Please do not forward it.\n\nThank you,\n${actor?.displayName || ""}`)}`;
 
   // the letter saying more time is needed: written from the details, edited by the person, then recorded once it has gone
   const dueBefore = toDate(concern?.finalResponseDueAt);
@@ -436,6 +466,48 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
         </>
       )}
 
+      {kind === "statement_request" && !form.created && (
+        <>
+          <p className="text-sm text-[var(--medtrak-muted)]">They get a link to write their statement step by step, using the practice's template. The patient shows only as their EMIS number, or initials and date of birth. They sign and send it in Primovex on their phone.</p>
+          <label className={`${LABEL} mt-4`}>Who is it for?
+            <select value={form.clinician || ""} onChange={(e) => set({ clinician: e.target.value })} className={INPUT}>
+              <option value="">Choose a person…</option>
+              {users.filter((u) => u.id !== signedInUser?.uid).map((u) => <option key={u.id} value={u.id}>{u.displayName || u.email || u.id}</option>)}
+              <option value="other">Someone without a Primovex login</option>
+            </select>
+          </label>
+          {form.clinician === "other" && (
+            <>
+              <label className={`${LABEL} mt-4`}>Their name<input value={form.clinicianName || ""} onChange={(e) => set({ clinicianName: e.target.value })} maxLength={80} className={INPUT} /></label>
+              <label className={`${LABEL} mt-4`}>Their NHS email address (optional)<input type="email" value={form.clinicianEmail || ""} onChange={(e) => set({ clinicianEmail: e.target.value })} maxLength={120} className={INPUT} /></label>
+              <p className="mt-1 text-xs text-[var(--medtrak-muted)]">Used only to prepare the email on your screen. It is not kept. They will need a Primovex login to sign.</p>
+            </>
+          )}
+          <p className={`${LABEL} mt-4`}>What are they asked to respond to?</p>
+          <p className="mt-1 text-xs text-[var(--medtrak-muted)]">One short line for each concern that relates to them. Do not use names: say &ldquo;the patient&rdquo; or &ldquo;the patient&rsquo;s daughter&rdquo;.</p>
+          {(form.lines || [""]).map((line, i) => (
+            <textarea key={i} rows={2} value={line} aria-label={`Concern ${i + 1}`} maxLength={600} onChange={(e) => set({ lines: form.lines.map((l, n) => (n === i ? e.target.value : l)) })} className={INPUT} />
+          ))}
+          {(form.lines || [""]).length < 6 && <button type="button" onClick={() => set({ lines: [...(form.lines || [""]), ""] })} className={`${SECONDARY} mt-2`}>Add another concern</button>}
+          <label className={`${LABEL} mt-4`}>When do you need it by? (optional)<input type="date" min={today} value={form.dueOn || ""} onChange={(e) => set({ dueOn: e.target.value })} className={INPUT} /></label>
+          <p className="mt-2 text-xs text-[var(--medtrak-muted)]">The link works for {REQUEST_DAYS} days. You can withdraw it from the case at any time.</p>
+          <button type="button" onClick={askStatement} disabled={busy} className={`${PRIMARY} mt-5`}>{busy ? "Making the link…" : "Make the link"}</button>
+        </>
+      )}
+
+      {kind === "statement_request" && form.created && (
+        <>
+          <p className="flex items-start gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm font-semibold text-emerald-800" role="status"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />{form.created.told ? `${form.created.name} has been told in Primovex, with the link.` : `The link is ready for ${form.created.name}.`}</p>
+          <p className="mt-3 text-sm text-[var(--medtrak-muted)]">Send it to them by your NHS email. This is the only time the link is shown. It works until {ukDay(form.created.expiresOn)}.</p>
+          <input readOnly value={form.created.url} aria-label="The link" onFocus={(e) => e.target.select()} className={`${INPUT} text-xs`} />
+          <div className="mt-3 grid gap-2">
+            <a href={mailtoFor(form.created)} className={`${PRIMARY} grid place-items-center`}>Open an email with the link</a>
+            <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(form.created.url); set({ copiedLink: true }); } catch { setProblems(["It could not be copied. Select the link and copy it by hand."]); } }} className={SECONDARY}>{form.copiedLink ? "Copied" : "Copy the link"}</button>
+            <button type="button" onClick={() => setDone(`Recorded: a statement was asked for from ${form.created.name}. It is listed on the case.`)} className={SECONDARY}>I have sent it</button>
+          </div>
+        </>
+      )}
+
       {kind === "longer_letter" && !form.draft && (
         <>
           <p className={LABEL}>Who are you writing to?</p>
@@ -517,7 +589,7 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
       )}
 
       <Problems list={problems} />
-      {kind === "longer_letter" && !form.draft
+      {kind === "statement_request" ? null : kind === "longer_letter" && !form.draft
         ? <button type="button" onClick={writeLetter} className={`${PRIMARY} mt-5`}>Write the letter</button>
         : <button type="button" onClick={save} disabled={busy} className={`${PRIMARY} mt-5`}>{busy ? "Saving…" : kind === "longer_letter" ? "It has been sent: record it" : kind === "stage" ? "Move it" : kind === "statement_toggle" ? (isStatementOnly(concern) ? "Switch back to a full response" : "Mark as statement only") : "Record this"}</button>}
     </Shell>

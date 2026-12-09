@@ -15,6 +15,7 @@ import AskPrimovexSummaryField from "@/ai/components/AskPrimovexSummaryField";
 import ConcernAuditTrail from "@/modules/governance/components/ConcernAuditTrail";
 import ConcernMeetings from "@/modules/governance/components/ConcernMeetings";
 import { CaseReviewPanel, ConcernCloseWizard, ConcernUpdateWizard, useCaseSteps } from "@/modules/governance/components/ConcernWizards";
+import StatementsPanel from "@/modules/governance/components/StatementsPanel";
 import { printConcernSummary } from "@/modules/governance/services/concernPrint";
 import {
   CONCERN_CATEGORIES,
@@ -472,6 +473,7 @@ function ConcernDetail({ concern, actor, isTeam, isPartner, isAdmin, users, onEd
           </div>
         )}
         <CaseReviewPanel concern={concern} steps={caseSteps} actor={actor} onUpdate={isTeam ? () => setShowUpdate(true) : undefined} />
+        <StatementsPanel concern={concern} canRead={isTeam} />
 
         {isTeam && (
           <details className="mt-4">

@@ -9,7 +9,8 @@ const { getProvider, listProviders } = require("./providers/providerFactory");
 const { syncProvider } = require("./services/deviceSyncService");
 const { publishEvent } = require("./services/eventBus");
 const { getSyntheticPackDocument } = require("./config/clinflowSyntheticPack");
-const { clinFlowEnabledFor, documentsEnabledFor } = require("./services/moduleAccess");
+const { clinFlowEnabledFor, documentsEnabledFor, statementsEnabledFor, statementsSwitchedOn } = require("./services/moduleAccess");
+const statements = require("./services/statementService");
 const documentIntake = require("./services/documentIntakeService");
 const { raiseComplianceAlert } = require("./services/complianceAlertService");
 const sensorService = require("./services/sensorService");
@@ -924,6 +925,66 @@ exports.reportToTeam = onCall({ region: "europe-west2", timeoutSeconds: 30 }, as
     },
   }).catch((error) => console.error("Team report audit failed", { message: error?.message }));
   return result;
+});
+
+// ---- Clinician statements for a concern -------------------------------------------------------------------------------------
+// The concerns team asks (signed in, with the concerns-team permission, and the practice's switch on for them); the clinician writes from a link with no login (open and save); signing and sending needs
+// a signed-in Primovex user. Off unless the practice has switched it on, enforced here and not only on the screens.
+async function requireStatementsTeam(request) {
+  assertSignedIn(request);
+  const snapshot = await db.collection("users").doc(request.auth.uid).get();
+  if (!snapshot.exists) throw new HttpsError("failed-precondition", "A Primovex user profile is required.");
+  const profile = snapshot.data() || {};
+  if (profile.active === false) throw new HttpsError("permission-denied", "This account is not active.");
+  const config = await db.collection("practice_config").doc("main").get();
+  if (!statementsEnabledFor(config.data(), request.auth.uid)) throw new HttpsError("permission-denied", "Clinician statements are switched off for this practice.");
+  if (profile.role !== "System Admin") {
+    const capabilities = await getEffectiveCapabilities(db, profile.role, profile);
+    if (!hasCapability(capabilities, "governance.concernsTeam")) throw new HttpsError("permission-denied", "You need concerns team access to ask for a statement.");
+  }
+  return { profile, name: profile.displayName || profile.email || "A colleague" };
+}
+async function requireStatementsOn() {
+  const config = await db.collection("practice_config").doc("main").get();
+  if (!statementsSwitchedOn(config.data())) throw new HttpsError("failed-precondition", "Clinician statements are not switched on for this practice.");
+}
+
+exports.createStatementRequest = onCall({ region: "europe-west2", timeoutSeconds: 30 }, async (request) => {
+  const { name } = await requireStatementsTeam(request);
+  const d = request.data || {};
+  return statements.createRequest({ db, callerUid: request.auth.uid, callerName: name, data: { concernId: d.concernId, clinicianUid: d.clinicianUid, clinicianName: d.clinicianName, concerns: d.concerns, dueOn: d.dueOn } });
+});
+
+exports.withdrawStatementRequest = onCall({ region: "europe-west2", timeoutSeconds: 20 }, async (request) => {
+  const { name } = await requireStatementsTeam(request);
+  return statements.withdrawRequest({ db, callerUid: request.auth.uid, callerName: name, requestId: request.data?.requestId });
+});
+
+// no sign-in: the link is the key
+exports.statementOpen = onCall({ region: "europe-west2", timeoutSeconds: 20, maxInstances: 5 }, async (request) => {
+  await requireStatementsOn();
+  return statements.openStatement({ db, token: request.data?.token });
+});
+
+exports.statementSave = onCall({ region: "europe-west2", timeoutSeconds: 20, maxInstances: 5 }, async (request) => {
+  await requireStatementsOn();
+  return statements.saveStatement({ db, token: request.data?.token, content: request.data?.content });
+});
+
+// signed in: whoever signs is recorded
+exports.statementSend = onCall({ region: "europe-west2", timeoutSeconds: 30, maxInstances: 5 }, async (request) => {
+  assertSignedIn(request);
+  await requireStatementsOn();
+  const profile = (await db.collection("users").doc(request.auth.uid).get()).data() || {};
+  const d = request.data || {};
+  return statements.sendStatement({
+    db, token: d.token, content: d.content, method: d.method === "typed" ? "typed" : "drawn", signature: d.signature, typedName: d.typedName, confirmedNoNames: d.confirmedNoNames === true, callerUid: request.auth.uid,
+    // the signing is written to the audit log first: no audit entry, no signature
+    audit: ({ requestId, method, namesChecked }) => appendGovernedAuditEvent({
+      db, auth: request.auth, profile,
+      data: { action: "governance.statement.signed", module: "governance", targetType: "concern_statement", targetId: requestId, summary: `A clinician statement was signed and sent (${method === "typed" ? "typed name and date" : "drawn signature"})`, classification: "governance", metadata: { method, namesChecked } },
+    }),
+  });
 });
 
 // A reply to a message from a colleague, sent from the message card. Goes back to whoever sent that message;

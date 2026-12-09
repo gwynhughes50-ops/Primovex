@@ -1,3 +1,4 @@
+import StatementPage from "@/modules/governance/components/StatementPage";
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -169,6 +170,7 @@ export default function MobileApp() {
   return (
     <Routes>
       <Route path="/sense/open/:entityType/:entityId" element={<MobileSenseRoute />} />
+      <Route path="/statement/:token" element={<StatementPage onPhone />} />
       <Route path="/governance/concerns" element={<MobileGovernanceConcernsRoute />} />
       <Route path="/governance/sars" element={<MobileGovernanceSARsRoute />} />
       <Route path="/sars-to-chase" element={<MobileSarsToChaseRoute />} />

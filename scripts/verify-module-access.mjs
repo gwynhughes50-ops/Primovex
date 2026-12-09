@@ -5,14 +5,14 @@ import { CAPABILITY_CATALOG, getCapabilitiesForProfile } from "../src/core/ident
 
 let n = 0;
 // the ClinFlow tests below look at ClinFlow only; Document reading (also off by default) has its own tests at the end
-const blockedModuleDomains = (args) => blockedAll(args).filter((domain) => domain !== "documents");
+const blockedModuleDomains = (args) => blockedAll(args).filter((domain) => domain !== "documents" && domain !== "statements");
 const t = (name, fn) => { fn(); n += 1; console.log(`ok  ${name}`); };
 
 const dev = "dev-uid";
 const off = { clinflow: { disabled: true, allowUids: [dev] } };
 
 t("ClinFlow is off by default: nobody sees it until the practice has deliberately turned it on", () => {
-  assert.deepEqual(OFF_BY_DEFAULT, ["clinflow", "documents"]);
+  assert.deepEqual(OFF_BY_DEFAULT, ["clinflow", "documents", "statements"]);
   for (const toggles of [null, undefined, {}, { clinflow: {} }, { clinflow: { disabled: "false" } }]) {
     assert.deepEqual(blockedModuleDomains({ toggles, uid: "someone" }), ["clinflow"], JSON.stringify(toggles));
     assert.deepEqual(blockedModuleDomains({ toggles, uid: dev }), ["clinflow"], "even an administrator, if the practice never set it");

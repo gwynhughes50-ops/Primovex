@@ -191,8 +191,8 @@ export function outsidePartiesSummary(concern = {}, steps = [], now = new Date()
 
 // The things a person may want to do, most useful first, given where the case is.
 //   key: "asked_meeting" | "asked_other" | "contacted" | "sent:<party>" | "reply:<party>" | "gmpi_instructed" | "letter_ready"
-//        | "extend" | "longer_letter" | "owner" | "share" | "note" | "stage"
-export function updateChoices(concern = {}, steps = [], now = new Date()) {
+//        | "extend" | "longer_letter" | "statement_request" | "owner" | "share" | "note" | "stage"
+export function updateChoices(concern = {}, steps = [], now = new Date(), { statements = false } = {}) {
   const review = reviewStatus(concern, steps, now);
   const state = (key) => review.parties.find((p) => p.key === key)?.state || "none";
   const choices = [];
@@ -212,6 +212,7 @@ export function updateChoices(concern = {}, steps = [], now = new Date()) {
     { key: "contacted", group: "The patient", label: "We spoke or wrote to them", hint: "A letter, email, phone call or meeting" },
     { key: "letter_ready", group: "The case", label: "The final response letter is ready to send", hint: review.ready ? "Everyone involved has accepted it" : "Outside parties have not all accepted yet" },
     { key: "extend", group: "The case", label: "We need more time", hint: "Move the final response deadline" },
+    ...(statements ? [{ key: "statement_request", group: "The case", label: "Ask a clinician for a statement", hint: "Sends them a link to write it step by step; they sign it on their phone" }] : []),
     { key: "longer_letter", group: "The case", label: "Write to say we need longer to investigate", hint: "A letter or email to the patient, a relative, their representative or an organisation" },
     { key: "owner", group: "The case", label: "Pass it to someone else", hint: "Change who deals with it" },
     { key: "share", group: "The case", label: "Share it with a colleague", hint: "So they can see it" },

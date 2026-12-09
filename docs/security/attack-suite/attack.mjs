@@ -272,6 +272,21 @@ async function main() {
   await check("Concerns team CANNOT delete a step (admin only)", () => assertFails(deleteDoc(doc(reception, "governance_concern_steps", "st-new"))));
   await check("Admin CAN delete a step recorded against the wrong case", () => assertSucceeds(deleteDoc(doc(admin, "governance_concern_steps", "st-new"))));
 
+  console.log("\n=== 3d. Clinician statements (written by the server only; the concerns team and partners read) ===");
+  const statementDoc = (extra = {}) => ({ concernId: "concern-1", reference: "CON-2026-0001", patientLabel: "EMIS 5551234", clinicianName: "Dr Test", concerns: ["a"], status: "submitted", tokenHash: "x".repeat(64), content: { text: { intro: "x" } }, ...extra });
+  await seed(async (db) => { await setDoc(doc(db, "governance_statement_requests", "sr-seed"), statementDoc()); });
+  await check("Concerns team CAN read a statement", () => assertSucceeds(getDoc(doc(reception, "governance_statement_requests", "sr-seed"))));
+  await check("Partner (oversight) CAN read a statement", () => assertSucceeds(getDoc(doc(partner, "governance_statement_requests", "sr-seed"))));
+  await check("Person the case is shared with CANNOT read a statement", () => assertFails(getDoc(doc(user, "governance_statement_requests", "sr-seed"))));
+  await check("Uninvolved ReadOnly user CANNOT read a statement", () => assertFails(getDoc(doc(readonly, "governance_statement_requests", "sr-seed"))));
+  await check("Anonymous CANNOT read a statement", () => assertFails(getDoc(doc(anon, "governance_statement_requests", "sr-seed"))));
+  await check("Anonymous CANNOT list statements", () => assertFails(getDocs(collection(anon, "governance_statement_requests"))));
+  for (const [label, who] of [["Concerns team", reception], ["Admin", admin], ["Partner", partner], ["Anonymous", anon]]) {
+    await check(`${label} CANNOT create a statement request from the app`, () => assertFails(setDoc(doc(who, "governance_statement_requests", "sr-new"), statementDoc({ status: "asked" }))));
+    await check(`${label} CANNOT change a statement`, () => assertFails(updateDoc(doc(who, "governance_statement_requests", "sr-seed"), { status: "withdrawn" })));
+    await check(`${label} CANNOT delete a statement`, () => assertFails(deleteDoc(doc(who, "governance_statement_requests", "sr-seed"))));
+  }
+
   console.log("\n=== 4. Custom role 'admin.access' does NOT grant roles/{} writes ===");
   await check("IT custom role (has admin.access) is DENIED writing to roles/{} (System Admin only, by design)", () =>
     assertFails(setDoc(doc(testEnv.authenticatedContext("it-uid").firestore(), "roles", "NewRole"), {

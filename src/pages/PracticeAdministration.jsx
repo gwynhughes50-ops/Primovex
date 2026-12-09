@@ -341,6 +341,27 @@ export default function PracticeAdministration() {
   // who Document reading (the AI that reads dropped certificates and safety data sheets) is on for: off for everyone unless it has been deliberately turned on
   const documentsMode = moduleMode("documents", practice?.moduleToggles?.documents, user?.uid);
 
+  // who Clinician statements (a statement asked of a clinician for a concern, written from a link) is on for: off for everyone unless it has been deliberately turned on
+  const statementsMode = moduleMode("statements", practice?.moduleToggles?.statements, user?.uid);
+
+  const setStatementsMode = async (mode) => {
+    if (!requireManage()) return;
+    beginAction();
+    try {
+      setBusy(true);
+      await savePracticeConfig(
+        { moduleToggles: { ...(practice?.moduleToggles || {}), statements: moduleToggleFor(mode, user?.uid, practice?.moduleToggles?.statements) } },
+        actor
+      );
+      setSuccess(mode === "everyone" ? "Clinician statements are on for the concerns team." : mode === "me" ? "Clinician statements are now on for you only." : "Clinician statements are now off for everyone.");
+    } catch (err) {
+      console.error(err);
+      setError(err?.message || "Failed to update module access.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const setDocumentsMode = async (mode) => {
     if (!requireManage()) return;
     beginAction();
@@ -787,6 +808,18 @@ export default function PracticeAdministration() {
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Who Document reading is on for">
                   {[["off", "Off for everyone"], ["me", "Only me"], ["everyone", "Everyone with access"]].map(([mode, label]) => (
                     <Button key={mode} variant={documentsMode === mode ? "default" : "outline"} aria-pressed={documentsMode === mode} disabled={busy || !canManage || documentsMode === mode} onClick={() => setDocumentsMode(mode)}>{label}</Button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-4 rounded-xl mt-card-strong border p-4 space-y-3">
+                <div>
+                  <div className="font-bold mt-text-primary">Clinician statements (a clinician writes a statement for a concern from a link)</div>
+                  <div className="text-xs mt-text-secondary" role="status">{statementsMode === "everyone" ? "On for the concerns team" : statementsMode === "me" ? "On for you only" : "Off for everyone, you included"}</div>
+                  <div className="text-xs mt-text-secondary mt-1">The statement is clinical writing kept on the case. Turn it on for everyone only once the data protection paperwork is agreed. While it is off, no link works.</div>
+                </div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Who Clinician statements is on for">
+                  {[["off", "Off for everyone"], ["me", "Only me"], ["everyone", "Everyone with access"]].map(([mode, label]) => (
+                    <Button key={mode} variant={statementsMode === mode ? "default" : "outline"} aria-pressed={statementsMode === mode} disabled={busy || !canManage || statementsMode === mode} onClick={() => setStatementsMode(mode)}>{label}</Button>
                   ))}
                 </div>
               </div>
