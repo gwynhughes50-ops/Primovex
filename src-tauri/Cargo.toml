@@ -1,6 +1,6 @@
 [package]
 name = "primovex"
-version = "0.15.170"
+version = "0.15.171"
 description = "Primovex AI Practice Intelligence"
 authors = ["Primovex"]
 license = ""
