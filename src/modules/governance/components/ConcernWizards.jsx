@@ -23,6 +23,8 @@ import {
   updateConcern,
   withdrawCaseStep,
 } from "@/modules/governance/services/concernService";
+import { printHtmlDocument } from "@/lib/printHtmlDocument";
+import { LETTER_RECIPIENTS, LETTER_WAYS, buildLongerLetter, letterHtml, letterProblems } from "@/modules/governance/concernLetter";
 import {
   ASKED_BY, ASKED_FOR, LEARNING, closeStepsFor, isStatementOnly, LFE_STATUSES, OUTCOMES, RESPONSE_HOW, SENT_WHAT, STEP_ACTIONS,
   closeStepProblems, dayKey, orderedSteps, partyOf, partyStateText, reviewStatus, ukDay, updateChoices, withdrawalOf, WITHDRAWN,
@@ -192,7 +194,23 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
   const partyName = party === "other" ? String(form.partyName || "").trim() || "them" : partyOf(party, steps)?.short || "";
   const involvedIds = concern?.involvedUserIds || [];
 
-  function pick(key) { setChoice(key); setProblems([]); setDone(""); setForm({ date: today, outcome: "", what: "draft_response" }); }
+  function pick(key) { setChoice(key); setProblems([]); setDone(""); setForm({ date: today, outcome: "", what: "draft_response", way: "letter" }); }
+
+  // the letter saying more time is needed: written from the details, edited by the person, then recorded once it has gone
+  const dueBefore = toDate(concern?.finalResponseDueAt);
+  const dueBeforeKey = dueBefore ? dayKey(dueBefore) : "";
+  function writeLetter() {
+    const found = letterProblems({ recipient: form.recipient, newDue: form.newDue, reason: form.reason, today });
+    setProblems(found);
+    if (found.length) return;
+    set({ draft: buildLongerLetter({ reference: concern.reference, recipient: form.recipient, name: form.toName, patientName: form.patientName, theirRef: form.theirRef, way: form.way, newDue: form.newDue, previousDue: dueBeforeKey, reason: form.reason, from: actor?.displayName || "", today }) });
+  }
+  async function printLetter() {
+    try { await printHtmlDocument(letterHtml(form.draft)); } catch (error) { setProblems([error?.message || "It could not be printed."]); }
+  }
+  async function copyLetter() {
+    try { await navigator.clipboard.writeText(form.draft); set({ copied: true }); } catch { setProblems(["It could not be copied. Select the text and copy it by hand."]); }
+  }
   const back = () => { setChoice(""); setProblems([]); setDone(""); };
 
   function requireDate() {
@@ -243,6 +261,14 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
         const label = REASONS_FOR_MORE_TIME.find((r) => r.key === form.reason).label;
         await extendConcernDeadline(concern.id, concern.finalResponseDueAt, form.newDue, `${label}.${form.note ? ` ${form.note}` : ""}`, actor);
         setDone(`Recorded: the final response is now due ${ukDay(form.newDue)}. Remember to write to the patient to say so.`);
+      } else if (kind === "longer_letter") {
+        const found = letterProblems({ recipient: form.recipient, newDue: form.newDue, reason: form.reason, today });
+        if (found.length) throw new Error(found[0]);
+        const label = REASONS_FOR_MORE_TIME.find((r) => r.key === form.reason).label;
+        const whom = LETTER_RECIPIENTS.find((r) => r.key === form.recipient).label.toLowerCase();
+        if (form.newDue !== dueBeforeKey) await extendConcernDeadline(concern.id, concern.finalResponseDueAt, form.newDue, `${label}.`, actor);
+        await addConcernCorrespondence(concern.id, { type: form.way === "email" ? "email" : "letter", occurredAt: today, notes: `To ${whom}: we need longer to investigate. The full reply is now due ${ukDay(form.newDue)}.` }, actor);
+        setDone(`Recorded: ${form.way === "email" ? "an email" : "a letter"} to ${whom} saying more time is needed. The full reply is now due ${ukDay(form.newDue)}.`);
       } else if (kind === "owner") {
         if (!form.uid) throw new Error("Choose who is to deal with it.");
         const person = users.find((u) => u.id === form.uid);
@@ -410,6 +436,56 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
         </>
       )}
 
+      {kind === "longer_letter" && !form.draft && (
+        <>
+          <p className={LABEL}>Who are you writing to?</p>
+          <div className="mt-2 grid gap-2" role="radiogroup" aria-label="Who to write to">{LETTER_RECIPIENTS.map((r) => <Tile key={r.key} selected={form.recipient === r.key} onClick={() => set({ recipient: r.key })} note={r.note}>{r.label}</Tile>)}</div>
+          {form.recipient && (
+            <>
+              <label className={`${LABEL} mt-4`}>{form.recipient === "organisation" ? "Who it is going to (optional)" : "Their name (optional)"}
+                <input value={form.toName || ""} onChange={(e) => set({ toName: e.target.value })} maxLength={80} placeholder={form.recipient === "organisation" ? "e.g. the Complaints Team" : "e.g. Mrs Jones"} className={INPUT} />
+              </label>
+              {(form.recipient === "relative" || form.recipient === "representative") && (
+                <label className={`${LABEL} mt-4`}>The patient's name (optional)
+                  <input value={form.patientName || ""} onChange={(e) => set({ patientName: e.target.value })} maxLength={80} className={INPUT} />
+                </label>
+              )}
+              {form.recipient === "organisation" && (
+                <label className={`${LABEL} mt-4`}>Their reference (optional)
+                  <input value={form.theirRef || ""} onChange={(e) => set({ theirRef: e.target.value })} maxLength={60} className={INPUT} />
+                </label>
+              )}
+              <p className="mt-1 text-xs text-[var(--medtrak-muted)]">Names are used on this letter only. They are not kept on the case{form.recipient === "organisation" ? ", and the patient's name is not in the letter" : ""}.</p>
+            </>
+          )}
+          <p className={`${LABEL} mt-4`}>Is it a letter or an email?</p>
+          <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Letter or email">{LETTER_WAYS.map((w) => <Tile key={w.key} selected={(form.way || "letter") === w.key} onClick={() => set({ way: w.key })}>{w.label}</Tile>)}</div>
+          <p className={`${LABEL} mt-4`}>When will the full reply be ready?</p>
+          <p className="mt-1 text-sm text-[var(--medtrak-muted)]">Currently due {dueBefore ? dueBefore.toLocaleDateString("en-GB") : "not set"}.</p>
+          <div className="mt-2 grid grid-cols-3 gap-2">{[[7, "1 week"], [14, "2 weeks"], [28, "4 weeks"]].map(([days, label]) => {
+            const base = dueBeforeKey && dueBeforeKey > today ? dueBeforeKey : today;
+            const value = plusDays(base, days);
+            return <button key={days} type="button" onClick={() => set({ newDue: value })} className={`rounded-xl border px-2 py-3 text-sm font-bold ${form.newDue === value ? "border-[var(--medtrak-accent)] bg-[var(--medtrak-accent)] text-white" : "border-[var(--medtrak-border)] bg-[var(--medtrak-panel)]"}`}>+ {label}</button>;
+          })}</div>
+          <label className={`${LABEL} mt-3`}>Or choose the date<input type="date" min={today} value={form.newDue || ""} onChange={(e) => set({ newDue: e.target.value })} className={INPUT} /></label>
+          <p className={`${LABEL} mt-4`}>Why is it taking longer?</p>
+          <div className="mt-2 grid gap-2" role="radiogroup" aria-label="Why it is taking longer">{REASONS_FOR_MORE_TIME.map((r) => <Tile key={r.key} selected={form.reason === r.key} onClick={() => set({ reason: r.key })}>{r.label}</Tile>)}</div>
+        </>
+      )}
+
+      {kind === "longer_letter" && form.draft && (
+        <>
+          <p className="text-sm text-[var(--medtrak-muted)]">Check it and change anything you need. Print it onto the practice letterhead{form.way === "email" ? ", or copy it into an email" : ""}. Primovex does not send it for you.</p>
+          <textarea rows={16} value={form.draft} onChange={(e) => set({ draft: e.target.value, copied: false })} aria-label="The letter" className={`${INPUT} py-3 font-mono text-sm`} />
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={printLetter} className={SECONDARY}>Print it</button>
+            <button type="button" onClick={copyLetter} className={SECONDARY}>{form.copied ? "Copied" : "Copy the text"}</button>
+          </div>
+          <button type="button" onClick={() => set({ draft: "", copied: false })} className={`${SECONDARY} mt-3`}>Change the details</button>
+          <p className="mt-4 text-xs text-[var(--medtrak-muted)]">Once it has gone, record it: the full reply deadline moves to {ukDay(form.newDue)} and the {form.way === "email" ? "email" : "letter"} is logged on the case.</p>
+        </>
+      )}
+
       {(kind === "owner" || kind === "share") && (
         <label className={LABEL}>{kind === "owner" ? "Who should deal with it?" : "Who should be able to see it?"}
           <select value={form.uid || ""} onChange={(e) => set({ uid: e.target.value })} className={INPUT}>
@@ -441,7 +517,9 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
       )}
 
       <Problems list={problems} />
-      <button type="button" onClick={save} disabled={busy} className={`${PRIMARY} mt-5`}>{busy ? "Saving…" : kind === "stage" ? "Move it" : kind === "statement_toggle" ? (isStatementOnly(concern) ? "Switch back to a full response" : "Mark as statement only") : "Record this"}</button>
+      {kind === "longer_letter" && !form.draft
+        ? <button type="button" onClick={writeLetter} className={`${PRIMARY} mt-5`}>Write the letter</button>
+        : <button type="button" onClick={save} disabled={busy} className={`${PRIMARY} mt-5`}>{busy ? "Saving…" : kind === "longer_letter" ? "It has been sent: record it" : kind === "stage" ? "Move it" : kind === "statement_toggle" ? (isStatementOnly(concern) ? "Switch back to a full response" : "Mark as statement only") : "Record this"}</button>}
     </Shell>
   );
 }
