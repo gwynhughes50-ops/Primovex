@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, Plus, Trash2 } from "lucide-rea
 import { useAuth } from "@/contexts/AuthContext";
 import MobileAccountLogin from "@/mobile/auth/MobileAccountLogin";
 import { openStatement, saveStatementDraft, sendSignedStatement, statementError } from "@/modules/governance/statementClient";
+import { isDemoToken } from "@/modules/governance/statementDemo";
 import {
   CHECKLIST, CONTACT_FIELDS, CONTACT_TYPES, GUIDANCE, MAX_CONTACTS, ROLES, STEPS, allProblems, emptyContact, emptyStatement, signatureProblem, stepProblems, typedNameProblem, ukDate,
 } from "@/modules/governance/statementModel";
@@ -19,9 +20,11 @@ const SECONDARY = "min-h-12 w-full rounded-2xl border border-[var(--medtrak-bord
 const AUTOSAVE_MS = 20000;
 
 function Frame({ children, title, step, total, onBack }) {
+  const { token } = useParams();
   return (
     <div className="min-h-[100dvh] bg-[var(--medtrak-bg)] px-4 py-5 text-[var(--medtrak-text)]">
       <div className="mx-auto max-w-2xl">
+        {isDemoToken(token) && <p className="mb-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm font-bold text-amber-900" role="note">Practice only. This is a training statement. Nothing is sent and nothing is kept in the practice's records.</p>}
         <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--medtrak-accent)]">Clinician statement · Private and confidential</p>
         <div className="mt-2 flex items-start gap-2">
           {onBack && <button type="button" onClick={onBack} aria-label="Back" className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--medtrak-border)]"><ArrowLeft className="h-5 w-5" /></button>}
@@ -72,7 +75,11 @@ export default function StatementPage({ onPhone = false }) {
   const { token } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, loading: authLoading } = useAuth();
+  const auth = useAuth();
+  // a practice link (training and demo mode) works on this device only, so it needs no real sign-in
+  const training = isDemoToken(token);
+  const user = auth.user || (training ? { uid: "training", displayName: "You (training)" } : null);
+  const authLoading = auth.loading && !training;
   const [view, setView] = useState(null);
   const [error, setError] = useState("");
   const [content, setContent] = useState(null);
@@ -147,7 +154,7 @@ export default function StatementPage({ onPhone = false }) {
     if (sigProblem) { setProblems([sigProblem]); return; }
     setBusy(true); setProblems([]);
     try {
-      await sendSignedStatement(token, content, method === "drawn" ? { method, signature } : { method, typedName }, confirmedNoNames);
+      await sendSignedStatement(token, content, method === "drawn" ? { method, signature } : { method, typedName }, confirmedNoNames, auth.profile?.displayName || auth.user?.displayName || "");
       setSent(true);
     } catch (e) {
       if (e?.message === "NAMES_CHECK" || e?.details?.found) setNamesFound(e.details?.found || []);

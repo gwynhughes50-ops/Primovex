@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Clock, Printer } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { moduleMode } from "@/core/identity/moduleAccess";
-import { subscribeStatements, statementError, withdrawStatement } from "@/modules/governance/statementClient";
+import { statementsOn, subscribeStatements, statementError, withdrawStatement } from "@/modules/governance/statementClient";
 import { printStatement, textOfRequest } from "@/modules/governance/statementPrint";
 import { STATUS_LABELS, requestStatus, ukDate } from "@/modules/governance/statementModel";
 
@@ -10,7 +9,7 @@ import { STATUS_LABELS, requestStatus, ukDate } from "@/modules/governance/state
 // feature is on or a statement already exists. A link cannot be shown again after it was made (only its hash is kept): withdraw the request and ask again.
 export default function StatementsPanel({ concern, canRead = false }) {
   const { moduleToggles, user } = useAuth();
-  const on = moduleMode("statements", moduleToggles?.statements, user?.uid) !== "off";
+  const on = statementsOn(moduleToggles, user?.uid);
   const [rows, setRows] = useState([]);
   const [open, setOpen] = useState("");
   const [sure, setSure] = useState("");

@@ -25,8 +25,7 @@ import {
 } from "@/modules/governance/services/concernService";
 import { printHtmlDocument } from "@/lib/printHtmlDocument";
 import { useAuth } from "@/contexts/AuthContext";
-import { moduleMode } from "@/core/identity/moduleAccess";
-import { askForStatement, statementError } from "@/modules/governance/statementClient";
+import { askForStatement, statementError, statementsOn as statementsSwitchedOn } from "@/modules/governance/statementClient";
 import { REQUEST_DAYS, cleanConcernLines } from "@/modules/governance/statementModel";
 import { LETTER_RECIPIENTS, LETTER_WAYS, buildLongerLetter, letterHtml, letterProblems } from "@/modules/governance/concernLetter";
 import {
@@ -190,7 +189,7 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
   const set = (patch) => { setProblems([]); setForm((f) => ({ ...f, ...patch })); };
 
   const { moduleToggles, user: signedInUser } = useAuth();
-  const statementsOn = moduleMode("statements", moduleToggles?.statements, signedInUser?.uid) !== "off";
+  const statementsOn = statementsSwitchedOn(moduleToggles, signedInUser?.uid);
   const choices = useMemo(() => updateChoices(concern, steps, new Date(), { statements: statementsOn }), [concern, steps, statementsOn]);
   const review = useMemo(() => reviewStatus(concern, steps), [concern, steps]);
   const groups = useMemo(() => [...new Set(choices.map((c) => c.group))], [choices]);
@@ -216,7 +215,7 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
     if (found.length) return;
     setBusy(true);
     try {
-      const made = await askForStatement({ concernId: concern.id, clinicianUid: form.clinician === "other" ? "" : form.clinician, clinicianName: form.clinician === "other" ? typedName : "", concerns: lines, dueOn: form.dueOn || "" });
+      const made = await askForStatement({ concernId: concern.id, clinicianUid: form.clinician === "other" ? "" : form.clinician, clinicianName: form.clinician === "other" ? typedName : "", concerns: lines, dueOn: form.dueOn || "", concern, askedBy: actor?.displayName || "" });
       const email = form.clinician === "other" ? String(form.clinicianEmail || "").trim() : person?.email || "";
       set({ created: { ...made, name: form.clinician === "other" ? typedName : person?.displayName || person?.email || "them", email } });
     } catch (error) {
@@ -224,7 +223,7 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
     } finally { setBusy(false); }
   }
   const mailtoFor = (created) => `mailto:${encodeURIComponent(created.email || "").replace(/%40/g, "@")}?subject=${encodeURIComponent(`A statement is needed for concern ${concern.reference || ""}`.trim())}&body=${encodeURIComponent(
-    `Hello,\n\nThe practice needs a statement from you for concern ${concern.reference || ""}. Please use this link to write it. It saves as you go. When it is finished you sign and send it in Primovex on your phone.\n\n${created.url}\n\nThe link works until ${ukDay(created.expiresOn)}. Please do not forward it.\n\nThank you,\n${actor?.displayName || ""}`)}`;
+    `Hello,\n\nThe practice needs a statement from you for concern ${concern.reference || ""}. Please use this link to write it. It saves as you go. When it is finished you sign and send it in Primovex (best on your phone, signed in).\n\n${created.url}\n\nThe link works until ${ukDay(created.expiresOn)}. Please do not forward it.\n\nThank you,\n${actor?.displayName || ""}`)}`;
 
   // the letter saying more time is needed: written from the details, edited by the person, then recorded once it has gone
   const dueBefore = toDate(concern?.finalResponseDueAt);

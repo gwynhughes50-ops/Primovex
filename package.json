@@ -142,6 +142,7 @@
     "test:rota-core": "node scripts/build-rota-core.mjs --check",
     "test:concern-letter": "node scripts/verify-concern-letter.mjs",
     "test:statement-model": "node scripts/verify-statement-model.mjs",
+    "test:statement-demo": "esbuild scripts/verify-statement-demo.mjs --bundle --platform=node --format=esm --alias:@=./src --define:import.meta.env={} --outfile=work/verify-statement-demo.bundle.mjs && node work/verify-statement-demo.bundle.mjs",
     "build:statement-core": "node scripts/build-statement-core.mjs",
     "test:statement-core": "node scripts/build-statement-core.mjs --check",
     "test:concern-meeting-cancel": "node scripts/verify-concern-meeting-cancel.mjs",
