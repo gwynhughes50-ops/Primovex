@@ -1,6 +1,6 @@
 {
   "name": "primovex",
-  "version": "0.15.174",
+  "version": "0.15.175",
   "private": true,
   "scripts": {
     "dev": "vite",
