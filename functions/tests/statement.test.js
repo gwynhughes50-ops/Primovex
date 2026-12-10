@@ -64,7 +64,7 @@ test("asking makes a link that holds only a random token, shows no name, and tel
   assert.equal(result.told, true);
   const [note] = db.inbox("gp");
   assert.equal(note.module, "governance");
-  assert.equal(note.actionUrl, result.url);
+  assert.equal(note.actionUrl, `/statement/${result.url.split("/statement/")[1]}`, "a path inside the app, so Open works");
   assert.equal(db.timeline()[0].type, "statement_requested");
 });
 

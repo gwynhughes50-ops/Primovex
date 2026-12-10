@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, Clock, X } from "lucide-react";
 import {
   CONCERN_OUTCOME_LABELS,
@@ -27,6 +28,7 @@ import { printHtmlDocument } from "@/lib/printHtmlDocument";
 import { useAuth } from "@/contexts/AuthContext";
 import { askForStatement, statementError, statementsOn as statementsSwitchedOn } from "@/modules/governance/statementClient";
 import { REQUEST_DAYS, cleanConcernLines } from "@/modules/governance/statementModel";
+import { isDemoToken } from "@/modules/governance/statementDemo";
 import { LETTER_RECIPIENTS, LETTER_WAYS, buildLongerLetter, letterHtml, letterProblems } from "@/modules/governance/concernLetter";
 import {
   ASKED_BY, ASKED_FOR, LEARNING, closeStepsFor, isStatementOnly, LFE_STATUSES, OUTCOMES, RESPONSE_HOW, SENT_WHAT, STEP_ACTIONS,
@@ -189,6 +191,7 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
   const set = (patch) => { setProblems([]); setForm((f) => ({ ...f, ...patch })); };
 
   const { moduleToggles, user: signedInUser } = useAuth();
+  const navigate = useNavigate();
   const statementsOn = statementsSwitchedOn(moduleToggles, signedInUser?.uid);
   const choices = useMemo(() => updateChoices(concern, steps, new Date(), { statements: statementsOn }), [concern, steps, statementsOn]);
   const review = useMemo(() => reviewStatus(concern, steps), [concern, steps]);
@@ -494,7 +497,18 @@ export function ConcernUpdateWizard({ concern, actor, users = [], onClose, initi
         </>
       )}
 
-      {kind === "statement_request" && form.created && (
+      {/* training and demo: the link only works inside this app, so it is opened here rather than emailed */}
+      {kind === "statement_request" && form.created && isDemoToken(form.created.requestId) && (
+        <>
+          <p className="flex items-start gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm font-semibold text-emerald-800" role="status"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />Practice request made for {form.created.name}.</p>
+          <p className="mt-3 text-sm text-[var(--medtrak-muted)]">This is practice, so nothing is sent: no email and no notification, and the link only works inside this app. Open it here to try what the clinician sees.</p>
+          <div className="mt-3 grid gap-2">
+            <button type="button" onClick={() => navigate(`/statement/${form.created.requestId}`)} className={PRIMARY}>Open it here and fill it in</button>
+            <button type="button" onClick={() => setDone(`Practice: a statement was asked for from ${form.created.name}. It is listed on the case.`)} className={SECONDARY}>Done</button>
+          </div>
+        </>
+      )}
+      {kind === "statement_request" && form.created && !isDemoToken(form.created.requestId) && (
         <>
           <p className="flex items-start gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm font-semibold text-emerald-800" role="status"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />{form.created.told ? `${form.created.name} has been told in Primovex, with the link.` : `The link is ready for ${form.created.name}.`}</p>
           <p className="mt-3 text-sm text-[var(--medtrak-muted)]">Send it to them by your NHS email. This is the only time the link is shown. It works until {ukDay(form.created.expiresOn)}.</p>

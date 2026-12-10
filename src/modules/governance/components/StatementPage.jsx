@@ -21,9 +21,13 @@ const AUTOSAVE_MS = 20000;
 
 function Frame({ children, title, step, total, onBack }) {
   const { token } = useParams();
+  const navigate = useNavigate();
+  // someone already using Primovex (they opened it from a notification, or are practising) needs a way back: the desktop app has no address bar
+  const inApp = Boolean(useAuth().user) || isDemoToken(token);
   return (
     <div className="min-h-[100dvh] bg-[var(--medtrak-bg)] px-4 py-5 text-[var(--medtrak-text)]">
       <div className="mx-auto max-w-2xl">
+        {inApp && <button type="button" onClick={() => navigate("/")} className="mb-3 text-sm font-bold text-[var(--medtrak-accent)] underline">Close and go back to Primovex</button>}
         {isDemoToken(token) && <p className="mb-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm font-bold text-amber-900" role="note">Practice only. This is a training statement. Nothing is sent and nothing is kept in the practice's records.</p>}
         <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--medtrak-accent)]">Clinician statement · Private and confidential</p>
         <div className="mt-2 flex items-start gap-2">
@@ -111,6 +115,8 @@ export default function StatementPage({ onPhone = false }) {
     try { await saveStatementDraft(token, latest.current); setSaveNote("Saved"); } catch (e) { dirty.current = true; setSaveNote(statementError(e)); }
   }, [token]);
   useEffect(() => { const t = setInterval(save, AUTOSAVE_MS); return () => clearInterval(t); }, [save]);
+  // leaving the page keeps what was typed since the last save
+  useEffect(() => () => { save(); }, [save]);
 
   const change = (updater) => { dirty.current = true; setSaveNote(""); setProblems([]); setContent((c) => updater(c)); };
   const setDetails = (patch) => change((c) => ({ ...c, details: { ...c.details, ...patch } }));

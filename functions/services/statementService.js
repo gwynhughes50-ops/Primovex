@@ -106,7 +106,8 @@ async function createRequest({ db, callerUid, callerName, data = {}, now = new D
       recipientUid: clinicianUid, module: "governance", kind: "statement-request",
       title: `A statement is needed for concern ${tidy(concern.reference, 40)}`,
       message: `Please write your statement${dueOn ? ` by ${dueOn.split("-").reverse().join("/")}` : ""}. Open the link below.`,
-      priority: "high", dueDate: dueOn || null, read: false, status: "open", actionUrl: linkFor(token), automated: false,
+      // a path inside the app, not the web address: "Open" moves around inside Primovex, and a full address would go nowhere
+      priority: "high", dueDate: dueOn || null, read: false, status: "open", actionUrl: `/statement/${token}`, automated: false,
       createdByUid: callerUid, createdByName: tidy(callerName, 80) || "A colleague", createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     });
   }
