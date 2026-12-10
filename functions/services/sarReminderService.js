@@ -15,7 +15,9 @@ const { daysUntil, formatDate } = require("./dueNotificationService");
 // last reminder. No patient name, initials, EMIS number or details of the request.
 
 const TIME_ZONE = "Europe/London";
-const SAR_CLOSED = ["completed", "archived"];
+const SAR_CLOSED = ["sent", "archived"];
+// Sent or archived, or Completed the old way (before the Sent step existed, with no awaitingSend mark). Completed but not yet sent is still live: it can be chased.
+const sarClosed = (sar) => ["sent", "archived"].includes(String(sar?.status || "")) || (sar?.status === "completed" && sar?.awaitingSend !== true);
 const MANAGER_ROLE = "Practice Manager";
 
 const asArray = (value) => (Array.isArray(value) ? value : value ? [value] : []);
@@ -41,7 +43,7 @@ function londonDay(date) {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-const sarIsLive = (sar) => !!sar && !SAR_CLOSED.includes(String(sar.status || ""));
+const sarIsLive = (sar) => !!sar && !sarClosed(sar);
 
 // What the caller may remind about. Pure.
 //   { all: true }                      the Practice Manager: any live SAR that has someone assigned

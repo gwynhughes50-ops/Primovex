@@ -22,7 +22,7 @@ export function overdueSarCount(sars = [], now = new Date()) {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
   return sars.filter((sar) => {
-    if (["completed", "archived"].includes(sar?.status)) return false;
+    if (["sent", "archived"].includes(sar?.status) || (sar?.status === "completed" && sar?.awaitingSend !== true)) return false;
     const due = toDate(sar?.dueDate || sar?.due_date);
     if (!due) return false;
     const day = new Date(due);

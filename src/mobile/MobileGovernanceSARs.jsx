@@ -4,7 +4,7 @@ import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/f
 import { ChevronLeft, FileText, Plus, X } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { identityLabel, identityProblems } from '@/modules/governance/patientIdentity';
-import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, localDay, sortSars } from '@/modules/governance/sarRegister';
+import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, sortSars } from '@/modules/governance/sarRegister';
 import { useAuth } from '@/contexts/AuthContext';
 import SarBell from '@/components/governance/SarBell';
 import { useSarsToChase } from '@/modules/governance/useSarsToChase';
@@ -16,6 +16,7 @@ import {
   SAR_REQUEST_TYPES,
   SAR_STATUSES,
   SAR_STATUS_LABELS,
+  sarStatusLabel,
   addSarNote,
   calculateDueDate,
   createSar,
@@ -46,7 +47,7 @@ const actorFromUser = (user, displayName) => ({ uid: user?.uid || null, displayN
 const dateLabel = (value) => { const d = toDate(value); return d ? d.toLocaleDateString('en-GB') : '—'; };
 // getRequestedByDisplay gives { label, tag, isCompany }, not text: showing the object itself made React throw and the whole page go white. This is the words, e.g. "Acme Solicitors (company)".
 export const requestedByText = (sar) => { const r = getRequestedByDisplay(sar); return r.tag ? `${r.label} (${r.tag.toLowerCase()})` : r.label; };
-const isOpen = (sar) => ![SAR_STATUSES.completed, SAR_STATUSES.archived].includes(sar.status);
+const isOpen = (sar) => !isDone(sar);
 
 function metricsOf(rows) {
   const open = rows.filter(isOpen);
@@ -278,7 +279,7 @@ function SarDetailSheet({ sar, actor, isTeam, chase, onChased, onClose, staff = 
         </div>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
-          <span className="rounded-full bg-[var(--medtrak-bg)] px-2 py-0.5 text-[10px] font-bold">{SAR_STATUS_LABELS[sar.status] || friendly(sar.status)}</span>
+          <span className="rounded-full bg-[var(--medtrak-bg)] px-2 py-0.5 text-[10px] font-bold">{sarStatusLabel(sar) || friendly(sar.status)}</span>
           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${tone.status === 'critical' || tone.status === 'high' ? 'bg-rose-500/10 text-rose-600' : tone.status === 'warning' ? 'bg-amber-500/10 text-amber-600' : 'bg-emerald-500/10 text-emerald-600'}`}>{tone.label}</span>
           {sar.urgent && <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[10px] font-bold text-rose-600">Urgent</span>}
         </div>
@@ -290,6 +291,7 @@ function SarDetailSheet({ sar, actor, isTeam, chase, onChased, onClose, staff = 
           <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Received</dt><dd>{dateLabel(sar.receivedDate)}</dd></div>
           <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Due</dt><dd>{dateLabel(sar.dueDate)}</dd></div>
           {sar.completedAt && <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Completed</dt><dd>{dateLabel(sar.completedAt)}</dd></div>}
+          {sar.sentAt && <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Sent</dt><dd>{dateLabel(sar.sentAt)}</dd></div>}
           <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Requested by</dt><dd>{requestedByText(sar)}</dd></div>
           <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Assigned to</dt><dd>{sar.assignedToName || 'Unassigned'}</dd></div>
         </dl>
@@ -315,7 +317,7 @@ function SarDetailSheet({ sar, actor, isTeam, chase, onChased, onClose, staff = 
               <p className="text-xs font-bold uppercase tracking-wide text-[var(--medtrak-muted)]">Status</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {Object.values(SAR_STATUSES).map((status) => (
-                  <button key={status} type="button" disabled={busy || sar.status === status} onClick={() => run(() => updateSarStatus(sar.id, status, actor))}
+                  <button key={status} type="button" disabled={busy || sar.status === status || (status === SAR_STATUSES.sent && !isAwaitingSend(sar))} onClick={() => run(() => updateSarStatus(sar.id, status, actor))}
                     className={`rounded-full border px-3 py-1.5 text-xs font-bold ${sar.status === status ? 'border-[var(--medtrak-accent)] bg-[var(--medtrak-accent)] text-white' : 'border-[var(--medtrak-border)]'}`}>{SAR_STATUS_LABELS[status]}</button>
                 ))}
               </div>
@@ -458,7 +460,7 @@ export default function MobileGovernanceSARs() {
         ) : filtered.map((sar) => {
           const tone = getSarDeadlineTone(sar);
           // an urgent request still being dealt with stands out: a red edge and tint
-          const urgent = sar.urgent === true && ![SAR_STATUSES.completed, SAR_STATUSES.archived].includes(sar.status);
+          const urgent = sar.urgent === true && !isDone(sar);
           return (
             <button key={sar.id} type="button" onClick={() => setSelectedId(sar.id)} className={`w-full rounded-2xl border p-3.5 text-left ${urgent ? "border-rose-500 border-l-8 bg-rose-500/10" : "border-[var(--medtrak-border)] bg-[var(--medtrak-panel)]"}`}>
               <div className="flex items-start justify-between gap-2">
@@ -470,7 +472,7 @@ export default function MobileGovernanceSARs() {
               </div>
               <p className="mt-1.5 text-sm text-[var(--medtrak-muted)]">{sar.assignedToName || 'Unassigned'}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                <span className="rounded-full bg-[var(--medtrak-bg)] px-2 py-0.5 text-[10px] font-bold">{SAR_STATUS_LABELS[sar.status] || friendly(sar.status)}</span>
+                <span className="rounded-full bg-[var(--medtrak-bg)] px-2 py-0.5 text-[10px] font-bold">{sarStatusLabel(sar) || friendly(sar.status)}</span>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${tone.status === 'critical' || tone.status === 'high' ? 'bg-rose-500/10 text-rose-600' : tone.status === 'warning' ? 'bg-amber-500/10 text-amber-600' : 'bg-emerald-500/10 text-emerald-600'}`}>{tone.label}</span>
                 {sar.completedAt && !isOpen(sar) && <span className="rounded-full bg-[var(--medtrak-bg)] px-2 py-0.5 text-[10px] font-bold">Completed {dateLabel(sar.completedAt)}</span>}
               </div>

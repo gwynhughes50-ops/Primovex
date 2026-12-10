@@ -6,7 +6,7 @@
 // the collection each kind of automated notification points at, and the statuses that mean it has been dealt with
 export const DUE_SOURCES = {
   governance: { collection: "governance_concerns", done: ["closed", "archived"] },
-  sar: { collection: "governance_sars", done: ["completed", "archived"] },
+  sar: { collection: "governance_sars", done: ["completed", "sent", "archived"] },
   laptop: { collection: "it_laptops", done: ["decommissioned"] },
 };
 
@@ -88,7 +88,9 @@ export function staleReason(note, state, now = new Date()) {
   const status = typeof state === "string" ? state : state?.status;
   const data = typeof state === "object" && state ? state.data : null;
   if (note.module === "laptop") return staleLaptopReason(note, status, data, now);
-  if (status === "gone" || source.done.includes(status)) return source.collection === "governance_concerns" ? "The case has been closed." : "The request has been completed.";
+  // a SAR marked Completed but not yet Sent is still live: its due date still counts
+  const awaitingSend = note.module === "sar" && status === "completed" && data?.awaitingSend === true;
+  if (status === "gone" || (source.done.includes(status) && !awaitingSend)) return source.collection === "governance_concerns" ? "The case has been closed." : "The request has been completed.";
   const deadline = deadlineOf(note);
   // "due soon" says the deadline is still ahead: once the day has passed it is untrue (the daily job writes a separate overdue notice if the case is still late)
   if (note.kind === "due-soon" && deadline && /^\d{8}$/.test(deadline.key) && deadline.key < londonDayKey(now)) return "The deadline has passed.";

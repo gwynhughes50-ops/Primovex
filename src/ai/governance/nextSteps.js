@@ -75,8 +75,9 @@ export function concernNext({ concern = {}, steps = [], deadline = null, now = n
 // ---- a SAR ----
 export function sarNext({ sar = {}, checklist = [], deadline = null }) {
   const ref = sar.reference || "This SAR";
-  const label = (status) => ({ new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", completed: "Completed", archived: "Archived" }[status] || friendly(status));
-  if (["completed", "archived"].includes(sar.status)) return { found: true, done: true, text: `${ref} is ${label(sar.status).toLowerCase()}. There is nothing left to do on it.` };
+  const label = (status) => ({ new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", completed: "Completed", sent: "Sent", archived: "Archived" }[status] || friendly(status));
+  if (sar.status === "completed" && sar.awaitingSend === true) return { found: true, done: false, text: `${ref} is completed but has not been sent yet. Next: send it to the requester, then mark it Sent so it moves to the completed pile.` };
+  if (["completed", "sent", "archived"].includes(sar.status)) return { found: true, done: true, text: `${ref} is ${label(sar.status).toLowerCase()}. There is nothing left to do on it.` };
   const assigned = sar.assignedToName && sar.assignedToName !== "Unassigned" ? sar.assignedToName : "";
   const ticks = sar.checklist || {};
   const left = checklist.filter((item) => !ticks[item.key]);

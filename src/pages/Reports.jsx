@@ -64,6 +64,7 @@ import {
   getStatusLabel as getSarStatusLabel,
   toDate as toSarDate,
 } from "@/modules/governance/services/sarService";
+import { isDone as isSarDone } from "@/modules/governance/sarRegister";
 
 // -------------------- Firestore collections --------------------
 const ITEMS_COL = "stock_items";
@@ -1041,7 +1042,7 @@ export default function Reports() {
     for (const s of filteredSars) {
       byType[s.requestType || "other"] = (byType[s.requestType || "other"] || 0) + 1;
       byStatus[s.status || "new"] = (byStatus[s.status || "new"] || 0) + 1;
-      if (s.status === SAR_STATUSES.completed && s.completedAt && s.dueDate) {
+      if ((s.status === SAR_STATUSES.completed || s.status === SAR_STATUSES.sent) && s.completedAt && s.dueDate) {
         const completed = toSarDate(s.completedAt);
         const due = toSarDate(s.dueDate);
         if (completed && due) { if (completed <= due) onTime += 1; else late += 1; }
@@ -1093,7 +1094,7 @@ export default function Reports() {
     if (tab === "tx") return transactionCards(filteredTransactions);
     if (tab === "temp") return temperatureCards(filteredTemps);
     if (tab === "concerns") return concernCards(filteredConcerns, { high: filteredConcerns.filter((c) => c.priority === "high").length, closed: concernBreakdown.closedCount });
-    if (tab === "sars") return sarCards(filteredSars, { late: sarBreakdown.late, onTime: sarBreakdown.onTime, notDone: filteredSars.filter((s) => s.status !== SAR_STATUSES.completed).length });
+    if (tab === "sars") return sarCards(filteredSars, { late: sarBreakdown.late, onTime: sarBreakdown.onTime, notDone: filteredSars.filter((s) => !isSarDone(s)).length });
     if (tab === "mileage") return mileage.cards;
     if (tab === "timesheets") return timesheets.cards;
     if (tab === "expiry") return expiryCards(expiryRows);

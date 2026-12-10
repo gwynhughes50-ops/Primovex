@@ -6,7 +6,8 @@ const { HttpsError } = require("firebase-functions/v2/https");
 // anyone's inbox). So the app asks this server code to create them, and the
 // content is built here from the real record, never taken from the caller.
 
-const SAR_CLOSED = ["completed", "archived"];
+// closed = Sent or archived, or Completed the old way (before the Sent step existed, with no awaitingSend mark); Completed-but-not-sent is still live
+const sarClosed = (sar) => ["sent", "archived"].includes(String(sar?.status || "")) || (sar?.status === "completed" && sar?.awaitingSend !== true);
 
 function formatDate(value) {
   const date = typeof value?.toDate === "function" ? value.toDate() : value instanceof Date ? value : value ? new Date(value) : null;
@@ -20,7 +21,7 @@ function sarNotificationDecision({ sar, callerUid }) {
   if (!sar) return { send: false, reason: "not-found" };
   const assignee = String(sar.assignedToUid || "");
   if (!assignee) return { send: false, reason: "unassigned" };
-  if (SAR_CLOSED.includes(sar.status)) return { send: false, reason: "closed" };
+  if (sarClosed(sar)) return { send: false, reason: "closed" };
   // Assigning a SAR to yourself needs no notification.
   if (assignee === callerUid) return { send: false, reason: "self" };
   return { send: true, assigneeUid: assignee };

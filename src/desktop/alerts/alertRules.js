@@ -19,7 +19,9 @@ export const ALERT_END_HOUR = 18;
 // The corner window is a fixed size and fits about this many lines.
 export const MAX_ALERT_LINES = 4;
 
-const SAR_CLOSED = ["completed", "archived"];
+const SAR_CLOSED = ["sent", "archived"];
+// finished: Sent or archived, or Completed the old way (before the Sent step existed, with no awaitingSend mark)
+const sarFinished = (sar) => SAR_CLOSED.includes(sar?.status) || (sar?.status === "completed" && sar?.awaitingSend !== true);
 const CONCERN_CLOSED = ["closed", "archived"];
 const MAX_REMEMBERED_KEYS = 500;
 
@@ -51,7 +53,7 @@ function stateFromDays(days) {
 
 // "overdue" | "soon" | null for one SAR.
 export function sarAlertState(sar, nowMs) {
-  if (!sar || SAR_CLOSED.includes(sar.status)) return null;
+  if (!sar || sarFinished(sar)) return null;
   const due = toMillis(sar.dueDate || sar.due_date);
   return due === null ? null : stateFromDays(daysUntil(due, nowMs));
 }

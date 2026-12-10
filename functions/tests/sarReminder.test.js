@@ -180,3 +180,11 @@ test("a deactivated assignee is not reminded", async () => {
   const db = world({ s1: sar({ assignedToUid: "gone", assignedToName: "Gone" }) });
   await assert.rejects(sendSarReminder({ db, uid: "pm", profile: profileOf("pm"), sarId: "s1", now: NOW }), (e) => e.code === "failed-precondition");
 });
+
+test("a SAR marked Completed but not yet Sent can still be chased; Sent, archived and old completed ones cannot", async () => {
+  const db = world({
+    waiting: sar({ reference: "WAIT", status: "completed", awaitingSend: true }), sent: sar({ reference: "SENT", status: "sent" }), old: sar({ reference: "OLD", status: "completed" }), gone: sar({ reference: "GONE", status: "archived" }),
+  });
+  const out = await listSarsToChase({ db, uid: "pm", profile: profileOf("pm"), now: NOW });
+  assert.deepEqual(out.rows.map((r) => r.reference), ["WAIT"]);
+});

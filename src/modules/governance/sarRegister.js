@@ -1,8 +1,10 @@
 // The SAR register's own logic, kept apart from the screens and the database so it can be tested: spotting a request that has probably been entered twice, how a completion date is checked,
 // and the order the register is shown in. Pure: nothing here reads or writes anything.
 
-const DONE = new Set(["completed", "archived"]);
-export const isDone = (sar) => DONE.has(sar?.status);
+// A SAR is finished when it has been Sent (or archived). "Completed" is the step before: the work is done but it has not gone yet, so it stays on the live list with its due date until
+// someone presses Sent. Requests completed before the Sent step existed have no awaitingSend mark: they are already finished and stay in the completed pile.
+export const isAwaitingSend = (sar) => sar?.status === "completed" && sar?.awaitingSend === true;
+export const isDone = (sar) => sar?.status === "archived" || sar?.status === "sent" || (sar?.status === "completed" && sar?.awaitingSend !== true);
 
 const asDate = (value) => {
   if (!value) return null;

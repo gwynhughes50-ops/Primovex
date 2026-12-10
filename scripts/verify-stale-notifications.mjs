@@ -42,7 +42,7 @@ t("a notice for a closed, archived or deleted case is out of date; an open one, 
 
 t("what counts as dealt with matches the statuses the app uses", () => {
   assert.deepEqual(DUE_SOURCES.governance.done, ["closed", "archived"]);
-  assert.deepEqual(DUE_SOURCES.sar.done, ["completed", "archived"]);
+  assert.deepEqual(DUE_SOURCES.sar.done, ["completed", "sent", "archived"]);
 });
 
 t("once completed, the notice drops out of what the bell and the pop-up count", () => {
@@ -142,6 +142,13 @@ t("a 'due soon' laptop reminder whose day has gone is out of date; an overdue on
   assert.deepEqual(staleNotificationIds([laptopNote(past)], {}, NOV2), [past]);
   const overdue = laptopNote("laptop-update-overdue-L1-ann-20261101", { kind: "overdue" });
   assert.deepEqual(staleNotificationIds([overdue], { "it_laptops/L1": { status: "in_use", data: { status: "in_use", currentUserUid: "ann", nextUpdateDue: "2026-11-01" } } }, NOV2), []);
+});
+
+t("a SAR marked Completed but not yet Sent still has its due-date notices; once Sent, or if it was completed the old way, they are out of date", () => {
+  const notes = [due("w", { module: "sar", sourceId: "s1" })];
+  assert.deepEqual(staleNotificationIds(notes, { "governance_sars/s1": { status: "completed", data: { awaitingSend: true } } }), []);
+  assert.deepEqual(staleNotificationIds(notes, { "governance_sars/s1": { status: "sent", data: {} } }), ["w"]);
+  assert.deepEqual(staleNotificationIds(notes, { "governance_sars/s1": { status: "completed", data: {} } }), ["w"]);
 });
 
 console.log(`

@@ -8,7 +8,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { identityLabel, identityProblems } from "@/modules/governance/patientIdentity";
-import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, localDay, sortSars } from "@/modules/governance/sarRegister";
+import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, sortSars } from "@/modules/governance/sarRegister";
 import { db } from "@/lib/firebase";
 import { listStaffDirectory } from "@/services/staffDirectoryService";
 import { useAuth } from "@/contexts/AuthContext";
@@ -34,6 +34,7 @@ import {
   getSarDeadlineTone,
   getSarStatusBadge,
   getStatusLabel,
+  sarStatusLabel,
   getRequestedByDisplay,
   isValidSarYear,
   normaliseRequestedBy,
@@ -139,8 +140,8 @@ function sarYear(sar) {
 
 function countMetrics(rows) {
   const now = new Date();
-  const openRows = rows.filter((r) => ![SAR_STATUSES.completed, SAR_STATUSES.archived].includes(r.status));
-  const completed = rows.filter((r) => r.status === SAR_STATUSES.completed);
+  const openRows = rows.filter((r) => !isDone(r));
+  const completed = rows.filter((r) => isDone(r) && r.status !== SAR_STATUSES.archived);
   const overdue = openRows.filter((r) => (daysUntilDate(r.dueDate, now) ?? 999) < 0);
   const dueWeek = openRows.filter((r) => {
     const days = daysUntilDate(r.dueDate, now);
@@ -572,7 +573,7 @@ export function SarDetailPanel({ sar, actor, isTeam, canDelete, chase, onChased,
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge status={getSarStatusBadge(sar.status)}>{getStatusLabel(sar.status)}</StatusBadge>
+              <StatusBadge status={getSarStatusBadge(sar.status)}>{sarStatusLabel(sar)}</StatusBadge>
               <StatusBadge status={tone.status}>{tone.label}</StatusBadge>
               {sar.urgent && <StatusBadge status="critical">Urgent</StatusBadge>}
             </div>
@@ -599,6 +600,7 @@ export function SarDetailPanel({ sar, actor, isTeam, canDelete, chase, onChased,
               <div><span className="text-slate-500">Received</span><div className="font-semibold text-white">{formatDisplayDate(sar.receivedDate)}</div></div>
               <div><span className="text-slate-500">Due</span><div className="font-semibold text-white">{formatDisplayDate(sar.dueDate)}</div></div>
               {sar.completedAt && <div><span className="text-slate-500">Completed</span><div className="font-semibold text-white">{formatDisplayDate(sar.completedAt)}{sar.completedByName ? ` · ${sar.completedByName}` : ""}</div></div>}
+              {sar.sentAt && <div><span className="text-slate-500">Sent</span><div className="font-semibold text-white">{formatDisplayDate(sar.sentAt)}{sar.sentByName ? ` · ${sar.sentByName}` : ""}</div></div>}
               <div><span className="text-slate-500">Requested by</span><div className="font-semibold text-white">{(() => { const r = getRequestedByDisplay(sar); return r.tag ? `${r.label} (${r.tag.toLowerCase()})` : r.label; })()}</div></div>
               <div><span className="text-slate-500">Received via</span><div className="font-semibold text-white">{friendly(sar.receivedVia)}</div></div>
               <div><span className="text-slate-500">Solicitor ref</span><div className="font-semibold text-white">{sar.solicitorReference || "—"}</div></div>
@@ -628,8 +630,8 @@ export function SarDetailPanel({ sar, actor, isTeam, canDelete, chase, onChased,
 
           <SectionCard title="Workflow">
             <div className="space-y-2">
-              {[SAR_STATUSES.assigned, SAR_STATUSES.in_progress, SAR_STATUSES.quality_check, SAR_STATUSES.completed].map((status) => (
-                <Button key={status} type="button" variant="outline" disabled={busy || !isTeam} onClick={() => setStatus(status)} className="w-full justify-start rounded-xl border-slate-700 bg-slate-950 text-slate-100 hover:bg-slate-800">
+              {[SAR_STATUSES.assigned, SAR_STATUSES.in_progress, SAR_STATUSES.quality_check, SAR_STATUSES.completed, SAR_STATUSES.sent].map((status) => (
+                <Button key={status} type="button" variant="outline" disabled={busy || !isTeam || (status === SAR_STATUSES.sent && !isAwaitingSend(sar))} onClick={() => setStatus(status)} className="w-full justify-start rounded-xl border-slate-700 bg-slate-950 text-slate-100 hover:bg-slate-800">
                   {getStatusLabel(status)}
                 </Button>
               ))}
@@ -807,7 +809,7 @@ export default function GovernanceSARs() {
     return sortSars(rows, sort).filter((sar) => {
       const status = sar.status || SAR_STATUSES.new;
       const days = daysUntilDate(sar.dueDate);
-      const completed = status === SAR_STATUSES.completed || status === SAR_STATUSES.archived;
+      const completed = isDone(sar);
       if (yearFilter !== "all" && String(sarYear(sar)) !== yearFilter) return false;
       if (filter === "open" && completed) return false;
       if (filter === "completed" && !completed) return false;
@@ -941,7 +943,7 @@ export default function GovernanceSARs() {
                 {filtered.map((sar) => {
                   const tone = getSarDeadlineTone(sar);
                   // an urgent request that is still being dealt with stands out: a red bar, a tint and a badge
-                  const urgent = sar.urgent === true && ![SAR_STATUSES.completed, SAR_STATUSES.archived].includes(sar.status);
+                  const urgent = sar.urgent === true && !isDone(sar);
                   return (
                     <tr key={sar.id} className={`border-b border-slate-900 text-slate-200 ${urgent ? "bg-rose-500/10 shadow-[inset_4px_0_0_0_rgb(244,63,94)] hover:bg-rose-500/15" : "hover:bg-[color-mix(in_srgb,var(--medtrak-accent)_9%,transparent)]"}`}>
                       <td className="py-3 pr-3 pl-3 font-bold text-white">{sar.reference}{urgent && <span className="ml-2 rounded-full bg-rose-600 px-2 py-0.5 align-middle text-[10px] font-black uppercase tracking-wide text-white">Urgent</span>}</td>
@@ -961,8 +963,8 @@ export default function GovernanceSARs() {
                       <td className="py-3 pr-3">{sar.assignedToName || "Unassigned"}</td>
                       <td className="py-3 pr-3">{formatDisplayDate(sar.dueDate)}</td>
                       <td className={`py-3 pr-3 font-semibold ${tone.className}`}>{tone.label}</td>
-                      <td className="py-3 pr-3">{sar.completedAt && [SAR_STATUSES.completed, SAR_STATUSES.archived].includes(sar.status) ? formatDisplayDate(sar.completedAt) : "—"}</td>
-                      <td className="py-3 pr-3"><StatusBadge status={getSarStatusBadge(sar.status)}>{getStatusLabel(sar.status)}</StatusBadge></td>
+                      <td className="py-3 pr-3">{sar.completedAt && [SAR_STATUSES.completed, SAR_STATUSES.sent, SAR_STATUSES.archived].includes(sar.status) ? formatDisplayDate(sar.completedAt) : "—"}</td>
+                      <td className="py-3 pr-3"><StatusBadge status={getSarStatusBadge(sar.status)}>{sarStatusLabel(sar)}</StatusBadge></td>
                       <td className="py-3 pr-3">
                         <div className="flex items-center gap-2">
                           <SarBell row={chase.byId.get(sar.id)} onSent={() => chase.reload()} />

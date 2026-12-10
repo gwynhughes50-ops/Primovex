@@ -16,7 +16,7 @@ import { loadSpaceRegistry } from '@/modules/sense/services/sharedSpaceRegistry'
 import { getOperationalEscalations } from '@/operations/escalations/operationalEscalationService';
 import { createReconciliationProposal } from '@/orb/GovernedActionStore';
 import { CONCERNS_COLLECTION, daysUntilDate as concernDaysUntil, friendly, getDeadlineTone } from '@/modules/governance/services/concernService';
-import { SAR_CHECKLIST, SAR_COLLECTION, daysUntilDate as sarDaysUntil, getSarDeadlineTone, getStatusLabel } from '@/modules/governance/services/sarService';
+import { SAR_CHECKLIST, SAR_COLLECTION, daysUntilDate as sarDaysUntil, getSarDeadlineTone, getStatusLabel, sarStatusLabel } from '@/modules/governance/services/sarService';
 import { normalizeStockItemCategory } from '@/services/stockService';
 import { STOCK_CATEGORIES, categoryLabel as taxonomyCategoryLabel, subcategoryLabel as taxonomySubcategoryLabel } from '@/data/stockCategories';
 import { orbKnowledgeStore } from '@/orb/OrbKnowledgeStore';
@@ -784,7 +784,7 @@ export function registerApprovedReadOnlyTools() {
 
       const describe = (sar) => {
         const deadline = getSarDeadlineTone(sar);
-        return `${sar.reference}: ${getStatusLabel(sar.status)}, ${sar.requestTypeLabel || 'record'} request${sar.urgent ? ' (urgent)' : ''}, assigned to ${sar.assignedToName || 'Unassigned'}. ${deadline.label}.`;
+        return `${sar.reference}: ${sarStatusLabel(sar)}, ${sar.requestTypeLabel || 'record'} request${sar.urgent ? ' (urgent)' : ''}, assigned to ${sar.assignedToName || 'Unassigned'}. ${deadline.label}.`;
       };
 
       return {

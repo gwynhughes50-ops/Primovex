@@ -1,7 +1,7 @@
 // SAR register: spotting the same request entered twice (same EMIS number, today), the completion date, and sorting by due date, days left or completion date either way round.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SORT_KEYS, completionProblem, dayAtNoon, duplicateWords, findLikelyDuplicates, localDay, normaliseEmis, sortSars, sortValue, sortWords } from "../src/modules/governance/sarRegister.js";
+import { SORT_KEYS, completionProblem, dayAtNoon, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, normaliseEmis, sortSars, sortValue, sortWords } from "../src/modules/governance/sarRegister.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n += 1; console.log(`ok  ${name}`); };
@@ -142,6 +142,40 @@ t("opening a SAR shows its details as the form: read and change in one place, wi
   assert.doesNotMatch(phone, /Edit details/);
   assert.doesNotMatch(phone, /onEdit/);
   assert.match(phone, /Undo my changes/);
+});
+
+t("Completed waits for Sent: only a Sent (or archived) SAR is finished, and SARs completed before the Sent step existed stay finished", () => {
+  assert.equal(isAwaitingSend(sar(1, { status: "completed", awaitingSend: true })), true);
+  assert.equal(isDone(sar(1, { status: "completed", awaitingSend: true })), false, "completed but not sent is still on the live list");
+  assert.equal(isDone(sar(2, { status: "sent" })), true);
+  assert.equal(isDone(sar(3, { status: "archived" })), true);
+  assert.equal(isDone(sar(4, { status: "completed" })), true, "an old completed SAR has no awaitingSend mark and stays in the completed pile");
+  assert.equal(isAwaitingSend(sar(4, { status: "completed" })), false);
+  assert.equal(isAwaitingSend(sar(5, { status: "sent", awaitingSend: true })), false);
+  for (const status of ["new", "assigned", "in_progress", "quality_check"]) assert.equal(isDone(sar(6, { status })), false, status);
+});
+
+t("the service moves a SAR through Completed to Sent, and back out cleanly", () => {
+  const service = readFileSync(new URL("../src/modules/governance/services/sarService.js", import.meta.url), "utf8");
+  const status = service.slice(service.indexOf("export async function updateSarStatus"), service.indexOf("export async function updateSarChecklist"));
+  assert.match(status, /status === SAR_STATUSES\.completed\) \{[\s\S]*?updates\.awaitingSend = true;/, "Completed marks it as waiting to be sent");
+  assert.match(status, /status === SAR_STATUSES\.sent\) \{[\s\S]*?updates\.awaitingSend = deleteField\(\);[\s\S]*?updates\.sentAt = serverTimestamp\(\);[\s\S]*?updates\.sentByName/, "Sent clears the mark and records when and by whom");
+  assert.match(status, /reopened[\s\S]*?updates\.awaitingSend = deleteField\(\);[\s\S]*?updates\.sentAt = deleteField\(\)/, "reopening clears both");
+  assert.match(service, /sent: "Sent"/);
+  assert.match(service, /awaitingSend: true, completedAt/, "a SAR created with a completion date also waits for Sent");
+  assert.match(service, /updates\.status = SAR_STATUSES\.completed;\s*updates\.awaitingSend = true;/, "so does one completed from the edit form");
+  assert.match(service, /isAwaitingSend\(sar\) \? "Completed, not yet sent"/);
+});
+
+t("the Sent button only works on a completed SAR and Sent ones are in the completed pile on both screens", () => {
+  const desk = readFileSync(new URL("../src/pages/GovernanceSARs.jsx", import.meta.url), "utf8");
+  const phone = readFileSync(new URL("../src/mobile/MobileGovernanceSARs.jsx", import.meta.url), "utf8");
+  assert.match(desk, /SAR_STATUSES\.completed, SAR_STATUSES\.sent\]\.map/);
+  assert.match(desk, /status === SAR_STATUSES\.sent && !isAwaitingSend\(sar\)/);
+  assert.match(desk, /const openRows = rows\.filter\(\(r\) => !isDone\(r\)\)/);
+  assert.match(desk, /const completed = isDone\(sar\);/);
+  assert.match(phone, /status === SAR_STATUSES\.sent && !isAwaitingSend\(sar\)/);
+  assert.match(phone, /const isOpen = \(sar\) => !isDone\(sar\);/);
 });
 
 console.log(`\n${n} checks passed`);

@@ -270,3 +270,10 @@ test("the laptop reminders are sent once, and never carry a BitLocker key or not
   assert.equal(second.alreadySent, 1);
   assert.doesNotMatch(JSON.stringify([...db.notifications.values()]), /111111|bitlocker/i);
 });
+
+test("a SAR marked Completed but not yet Sent still gets its due notices; Sent and old completed ones do not", () => {
+  assert.equal(planDueNotifications({ sars: [sar({ dueDate: due(1), status: "completed", awaitingSend: true })], now: NOW }).length > 0, true);
+  assert.deepEqual(planDueNotifications({ sars: [sar({ dueDate: due(1), status: "sent" })], now: NOW }), []);
+  assert.deepEqual(planDueNotifications({ sars: [sar({ dueDate: due(1), status: "completed" })], now: NOW }), []);
+});
+

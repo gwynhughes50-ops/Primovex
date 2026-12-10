@@ -19,7 +19,7 @@ const TIME_ZONE = "Europe/London";
 
 const SAR_OPEN = ["new", "assigned", "in_progress", "quality_check"];
 const CONCERN_OPEN = ["received", "acknowledged", "listening", "early_resolution", "investigation", "response", "learning"];
-const SAR_CLOSED = ["completed", "archived"];
+const sarClosed = (sar) => ["sent", "archived"].includes(String(sar?.status || "")) || (sar?.status === "completed" && sar?.awaitingSend !== true);
 const CONCERN_CLOSED = ["closed", "archived"];
 
 function toDateValue(value) {
@@ -88,7 +88,7 @@ function notification({ id, recipientUid, title, message, module, priority, dueD
 }
 
 function planSar(sar, now) {
-  if (!sar || SAR_CLOSED.includes(sar.status)) return [];
+  if (!sar || sarClosed(sar)) return [];
   const dueValue = sar.dueDate || sar.due_date;
   const days = daysUntil(dueValue, now);
   if (days === null || days > DUE_SOON_DAYS) return [];

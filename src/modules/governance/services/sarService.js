@@ -20,7 +20,7 @@ import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { writeAuditEvent } from "@/core/identity/auditService";
 import { identityFields } from "@/modules/governance/patientIdentity";
-import { completionProblem, dayAtNoon, localDay } from "@/modules/governance/sarRegister";
+import { completionProblem, dayAtNoon, isAwaitingSend, isDone, localDay } from "@/modules/governance/sarRegister";
 
 export const SAR_COLLECTION = "governance_sars";
 export const SAR_ACTIVITY_COLLECTION = "governance_sar_activity";
@@ -32,6 +32,7 @@ export const SAR_STATUSES = {
   in_progress: "in_progress",
   quality_check: "quality_check",
   completed: "completed",
+  sent: "sent",
   archived: "archived",
 };
 
@@ -72,6 +73,7 @@ export const SAR_STATUS_LABELS = {
   in_progress: "In Progress",
   quality_check: "Quality Check",
   completed: "Completed",
+  sent: "Sent",
   archived: "Archived",
 };
 
@@ -173,9 +175,8 @@ export function daysUntilDate(value, now = new Date()) {
 }
 
 export function getSarDeadlineTone(sar, now = new Date()) {
-  const status = sar?.status || SAR_STATUSES.new;
-  if (status === SAR_STATUSES.completed || status === SAR_STATUSES.archived) {
-    return { label: "Completed", status: "success", className: "text-emerald-200" };
+  if (isDone(sar)) {
+    return { label: sar?.status === SAR_STATUSES.sent ? "Sent" : "Completed", status: "success", className: "text-emerald-200" };
   }
 
   const days = daysUntilDate(sar?.dueDate || sar?.due_date, now);
@@ -201,8 +202,13 @@ export function getStatusLabel(status) {
   return SAR_STATUS_LABELS[status] || status || "New";
 }
 
+// What to show for a SAR's status: "Completed" for one that has not been sent yet says so, so nobody thinks it has gone.
+export function sarStatusLabel(sar) {
+  return isAwaitingSend(sar) ? "Completed, not yet sent" : getStatusLabel(sar?.status);
+}
+
 export function getSarStatusBadge(status) {
-  if (status === SAR_STATUSES.completed || status === SAR_STATUSES.archived) return "success";
+  if (status === SAR_STATUSES.completed || status === SAR_STATUSES.sent || status === SAR_STATUSES.archived) return "success";
   if (status === SAR_STATUSES.quality_check) return "info";
   if (status === SAR_STATUSES.in_progress || status === SAR_STATUSES.assigned) return "warning";
   return "info";
@@ -255,7 +261,7 @@ export function buildSarPayload(form, actor = {}) {
     reference: form.reference || createSarReference(new Date()),
     ...fields,
     status: completedOn ? SAR_STATUSES.completed : fields.assignedToUid ? SAR_STATUSES.assigned : SAR_STATUSES.new,
-    ...(completedOn ? { completedAt: Timestamp.fromDate(completedOn), completedByUid: actor.uid || null, completedByName: actor.displayName || actor.email || "Unknown" } : {}),
+    ...(completedOn ? { awaitingSend: true, completedAt: Timestamp.fromDate(completedOn), completedByUid: actor.uid || null, completedByName: actor.displayName || actor.email || "Unknown" } : {}),
     checklist: SAR_CHECKLIST.reduce((acc, item) => ({ ...acc, [item.key]: false }), {}),
     createdByUid: actor.uid || null,
     createdByName: actor.displayName || actor.email || "Unknown",
@@ -412,6 +418,7 @@ export async function updateSarDetails(sarId, form, actor = {}, before = {}) {
     if (localDay(before.completedAt) !== localDay(completedOn) || before.status !== SAR_STATUSES.completed) updates.completedAt = Timestamp.fromDate(completedOn);
     if (before.status !== SAR_STATUSES.completed) {
       updates.status = SAR_STATUSES.completed;
+      updates.awaitingSend = true;
       updates.completedByUid = actor.uid || null;
       updates.completedByName = actor.displayName || actor.email || "Unknown";
     }
@@ -483,21 +490,36 @@ export async function updateSarStatus(sarId, status, actor = {}) {
   };
 
   if (status === SAR_STATUSES.completed) {
+    // the work is done but it has not gone yet: it stays on the live list until Sent is pressed
     updates.completedAt = serverTimestamp();
     updates.completedByUid = actor.uid || null;
     updates.completedByName = actor.displayName || actor.email || "Unknown";
+    updates.awaitingSend = true;
+    updates.sentAt = deleteField();
+    updates.sentByUid = deleteField();
+    updates.sentByName = deleteField();
+  } else if (status === SAR_STATUSES.sent) {
+    // sent to the requester: finished, so it moves to the completed pile (its completion date stays)
+    updates.awaitingSend = deleteField();
+    updates.sentAt = serverTimestamp();
+    updates.sentByUid = actor.uid || null;
+    updates.sentByName = actor.displayName || actor.email || "Unknown";
   } else if (status !== SAR_STATUSES.archived) {
-    // reopened: it is no longer completed, so it has no completion date
+    // reopened: it is no longer completed or sent, so it has no completion or sent date
     updates.completedAt = deleteField();
     updates.completedByUid = deleteField();
     updates.completedByName = deleteField();
+    updates.awaitingSend = deleteField();
+    updates.sentAt = deleteField();
+    updates.sentByUid = deleteField();
+    updates.sentByName = deleteField();
   }
 
   await updateDoc(doc(db, SAR_COLLECTION, sarId), updates);
   await addSarActivity(sarId, {
     type: "status",
     title: "Status updated",
-    message: `Status changed to ${getStatusLabel(status)}.`,
+    message: status === SAR_STATUSES.completed ? "Marked Completed. It stays on the live list until it is marked Sent." : status === SAR_STATUSES.sent ? "Marked Sent. It has moved to the completed pile." : `Status changed to ${getStatusLabel(status)}.`,
     actor,
   });
 }

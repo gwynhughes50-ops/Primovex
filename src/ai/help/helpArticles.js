@@ -302,6 +302,7 @@ export const HELP_ARTICLES = [
       "Fill in the date received, the request type and who the patient is: their EMIS number, initials and date of birth (the system never stores the patient's name).",
       "Choose who it's assigned to, and the manager for escalation, from the list of colleagues.",
       "Save. Primovex works out the due date and reminds the person it's assigned to as the deadline approaches.",
+      "When the work is done, open the SAR and press \"Completed\". It stays on the live list, with its due date, marked \"Completed, not yet sent\". Once it has gone to the requester, press \"Sent\": it then moves to the completed pile. Sent only works on a SAR that is marked Completed.",
     ],
     open: { label: "Open SARs", route: "/governance/sars" },
     related: ["new-concern"],
