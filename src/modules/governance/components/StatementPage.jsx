@@ -5,8 +5,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import MobileAccountLogin from "@/mobile/auth/MobileAccountLogin";
 import { openStatement, saveStatementDraft, sendSignedStatement, statementError } from "@/modules/governance/statementClient";
 import { isDemoToken } from "@/modules/governance/statementDemo";
+import ProofreadButton from "@/modules/governance/components/ProofreadButton";
 import {
-  CHECKLIST, CONTACT_FIELDS, CONTACT_TYPES, GUIDANCE, MAX_CONTACTS, ROLES, STEPS, allProblems, emptyContact, emptyStatement, signatureProblem, stepProblems, typedNameProblem, ukDate,
+  CHECKLIST, CONTACT_TYPES, GUIDANCE, MAX_CONTACTS, ROLES, STEPS, allProblems, contactFieldsFor, emptyContact, emptyStatement, needsRegistration, stepFor, signatureProblem, stepProblems, typedNameProblem, ukDate,
 } from "@/modules/governance/statementModel";
 
 // The page a clinician opens from the link: write the statement one part at a time (no sign-in; it saves as you go and you can come back to the same link), then sign and send it in Primovex, signed in.
@@ -29,7 +30,7 @@ function Frame({ children, title, step, total, onBack }) {
       <div className="mx-auto max-w-2xl">
         {inApp && <button type="button" onClick={() => navigate("/")} className="mb-3 text-sm font-bold text-[var(--medtrak-accent)] underline">Close and go back to Primovex</button>}
         {isDemoToken(token) && <p className="mb-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm font-bold text-amber-900" role="note">Practice only. This is a training statement. Nothing is sent and nothing is kept in the practice's records.</p>}
-        <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--medtrak-accent)]">Clinician statement · Private and confidential</p>
+        <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--medtrak-accent)]">Statement for a concern · Private and confidential</p>
         <div className="mt-2 flex items-start gap-2">
           {onBack && <button type="button" onClick={onBack} aria-label="Back" className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--medtrak-border)]"><ArrowLeft className="h-5 w-5" /></button>}
           <h1 className="text-2xl font-black">{title}</h1>
@@ -143,7 +144,8 @@ export default function StatementPage({ onPhone = false }) {
   }
 
   const opts = { concerns: view.concerns };
-  const step = STEPS[index];
+  const role = content.details.role;
+  const step = stepFor(STEPS[index], role);
   const parts = STEPS.length - 1;
   const go = async (to) => { await save(); setProblems([]); setIndex(Math.max(0, Math.min(STEPS.length - 1, to))); };
   const next = async () => {
@@ -174,8 +176,12 @@ export default function StatementPage({ onPhone = false }) {
       <p className="text-center text-xs text-[var(--medtrak-muted)]" role="status">{saveNote || "Your answers save as you go. You can leave and come back to this link."}</p>
     </div>
   );
+  const helper = (value, onChange) => view.aiHelp && <ProofreadButton token={token} value={value} onUse={onChange} training={training} />;
   const textArea = (value, onChange, rows = 8, label = "") => (
-    <label className={LABEL}>{label}<textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} maxLength={8000} className={INPUT} /></label>
+    <>
+      <label className={LABEL}>{label}<textarea rows={rows} value={value} onChange={(e) => onChange(e.target.value)} maxLength={8000} spellCheck lang="en-GB" className={INPUT} /></label>
+      {helper(value, onChange)}
+    </>
   );
   const helpBox = (s) => (
     <>
@@ -210,7 +216,7 @@ export default function StatementPage({ onPhone = false }) {
             <select value={content.details.role} onChange={(e) => setDetails({ role: e.target.value })} className={INPUT}><option value="">Choose…</option>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select>
           </label>
           {content.details.role === "Other" && <label className={`${LABEL} mt-4`}>What is your role?<input value={content.details.roleOther} onChange={(e) => setDetails({ roleOther: e.target.value })} maxLength={120} className={INPUT} /></label>}
-          <label className={`${LABEL} mt-4`}>Professional registration number (GMC, NMC, HCPC or similar)<input value={content.details.registration} onChange={(e) => setDetails({ registration: e.target.value })} maxLength={30} className={INPUT} /></label>
+          <label className={`${LABEL} mt-4`}>Professional registration number (GMC, NMC, HCPC or similar){needsRegistration(role) ? "" : " (leave empty if you do not have one)"}<input value={content.details.registration} onChange={(e) => setDetails({ registration: e.target.value })} maxLength={30} className={INPUT} /></label>
           <p className={`${LABEL} mt-4`}>Date(s) you were involved with this patient</p>
           <p className="text-xs text-[var(--medtrak-muted)]">Add every date you were involved in relation to the concern.</p>
           <ul className="mt-2 space-y-2">{content.details.dates.map((d) => <li key={d} className="flex items-center justify-between rounded-xl border border-[var(--medtrak-border)] px-3 py-2 text-sm"><span>{ukDate(d)}</span><button type="button" aria-label={`Remove ${ukDate(d)}`} onClick={() => setDetails({ dates: content.details.dates.filter((x) => x !== d) })}><Trash2 className="h-4 w-4" /></button></li>)}</ul>
@@ -235,13 +241,16 @@ export default function StatementPage({ onPhone = false }) {
           {content.contacts.map((contact, i) => (
             <div key={i} className="mt-4 rounded-2xl border border-[var(--medtrak-border)] p-4">
               <div className="flex items-center justify-between"><p className="font-black">Contact {i + 1}</p>{content.contacts.length > 1 && <button type="button" aria-label={`Remove contact ${i + 1}`} onClick={() => change((c) => ({ ...c, contacts: c.contacts.filter((_, n) => n !== i) }))}><Trash2 className="h-4 w-4" /></button>}</div>
-              {CONTACT_FIELDS.map((f) => (
-                <label key={f.key} className={`${LABEL} mt-3`}>{f.label}{f.required ? "" : " (optional)"}
+              {contactFieldsFor(role).map((f) => (
+                <div key={f.key}>
+                <label className={`${LABEL} mt-3`}>{f.label}{f.required ? "" : " (optional)"}
                   {f.kind === "pick" ? <select value={contact[f.key]} onChange={(e) => setContact(i, { [f.key]: e.target.value })} className={INPUT}><option value="">Choose…</option>{CONTACT_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
                     : f.kind === "date" ? <input type="date" value={contact[f.key]} onChange={(e) => setContact(i, { [f.key]: e.target.value })} className={INPUT} />
                     : f.kind === "time" ? <input type="time" value={contact[f.key]} onChange={(e) => setContact(i, { [f.key]: e.target.value })} className={INPUT} />
-                    : <textarea rows={f.key === "history" ? 6 : 3} value={contact[f.key]} onChange={(e) => setContact(i, { [f.key]: e.target.value })} maxLength={8000} className={INPUT} />}
+                    : <textarea rows={f.key === "history" ? 6 : 3} value={contact[f.key]} onChange={(e) => setContact(i, { [f.key]: e.target.value })} maxLength={8000} spellCheck lang="en-GB" className={INPUT} />}
                 </label>
+                {f.kind === "text" && helper(contact[f.key], (v) => setContact(i, { [f.key]: v }))}
+                </div>
               ))}
             </div>
           ))}

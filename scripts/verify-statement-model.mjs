@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CHECKLIST, CONTACT_FIELDS, MAX_CONTACTS, ROLES, STEPS, TEXT_FIELDS, allProblems, cleanConcernLines, cleanStatement, emptyContact, emptyStatement, requestStatus, signatureProblem, statementText, stepProblems, typedNameProblem,
+  CHECKLIST, CONTACT_FIELDS, MAX_CONTACTS, ROLES, contactFieldsFor, needsRegistration, stepFor, STEPS, TEXT_FIELDS, allProblems, cleanConcernLines, cleanStatement, emptyContact, emptyStatement, requestStatus, signatureProblem, statementText, stepProblems, typedNameProblem,
 } from "../src/modules/governance/statementModel.js";
 import { updateChoices } from "../src/modules/governance/concernCase.js";
 import { moduleMode } from "../src/core/identity/moduleAccess.js";
@@ -125,6 +125,35 @@ t("the page is on the phone and the PC routes, signing is drawn (phone or mouse)
   assert.match(page, /navigate\("\/login", \{ state: \{ from: location\.pathname \} \}\)/);
   assert.match(read("../src/pages/GovernanceConcerns.jsx"), /<StatementsPanel /);
   assert.match(read("../src/mobile/MobileGovernanceConcerns.jsx"), /<StatementsPanel /);
+});
+
+t("staff without a registration can finish: the number is a must only for roles that have to be registered", () => {
+  for (const role of ["Healthcare Assistant", "Mental Health Practitioner", "Pharmacy Technician", "Practice Manager", "Reception or Care Navigator", "Secretary or Administrator", "Other"]) {
+    const c = finished(); c.details.role = role; c.details.roleOther = "Something"; c.details.registration = "";
+    assert.deepEqual(stepProblems("details", c), [], role);
+  }
+  for (const role of ["GP Partner", "Salaried GP", "Practice Nurse", "Clinical Pharmacist", "Paramedic"]) assert.equal(needsRegistration(role), true, role);
+  const nurse = finished(); nurse.details.role = "Practice Nurse"; nurse.details.registration = "";
+  assert.match(stepProblems("details", nurse)[0], /registration/);
+  const odd = finished(); odd.details.role = "Healthcare Assistant"; odd.details.registration = "!!";
+  assert.match(stepProblems("details", odd)[0], /leave it empty/);
+});
+
+t("reception, admin and management are not asked clinical questions, and their statement reads in their words", () => {
+  const keys = contactFieldsFor("Reception or Care Navigator").map((f) => f.key);
+  assert.deepEqual(keys, ["type", "date", "time", "present", "why", "history", "advice"]);
+  assert.equal(contactFieldsFor("Healthcare Assistant").length, CONTACT_FIELDS.length);
+  assert.equal(contactFieldsFor("Mental Health Practitioner").length, CONTACT_FIELDS.length);
+  const reasoning = STEPS.find((s) => s.id === "reasoning");
+  assert.equal(stepFor(reasoning, "Practice Manager").title, "5. What you did and why");
+  assert.equal(stepFor(reasoning, "Salaried GP").title, "5. Your clinical reasoning");
+  const c = finished(); c.details.role = "Practice Manager"; c.details.registration = ""; c.contacts[0].examination = "typed before the role was changed";
+  assert.deepEqual(allProblems(c, { concerns }), []);
+  const text = statementText(c, { reference: "CON-1", patient: "EMIS 1", concerns, submittedOn: "2026-12-10" });
+  assert.match(text, /Professional registration: none/);
+  assert.match(text, /5\. What you did and why/);
+  assert.match(text, /What was said and done: My record states/);
+  assert.doesNotMatch(text, /typed before the role was changed|clinical reasoning/);
 });
 
 console.log(`\n${n} passed`);

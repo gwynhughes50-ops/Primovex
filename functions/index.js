@@ -11,6 +11,7 @@ const { publishEvent } = require("./services/eventBus");
 const { getSyntheticPackDocument } = require("./config/clinflowSyntheticPack");
 const { clinFlowEnabledFor, documentsEnabledFor, statementsEnabledFor, statementsSwitchedOn } = require("./services/moduleAccess");
 const statements = require("./services/statementService");
+const proofreading = require("./services/proofreadService");
 const documentIntake = require("./services/documentIntakeService");
 const { raiseComplianceAlert } = require("./services/complianceAlertService");
 const sensorService = require("./services/sensorService");
@@ -937,7 +938,7 @@ async function requireStatementsTeam(request) {
   const profile = snapshot.data() || {};
   if (profile.active === false) throw new HttpsError("permission-denied", "This account is not active.");
   const config = await db.collection("practice_config").doc("main").get();
-  if (!statementsEnabledFor(config.data(), request.auth.uid)) throw new HttpsError("permission-denied", "Clinician statements are switched off for this practice.");
+  if (!statementsEnabledFor(config.data(), request.auth.uid)) throw new HttpsError("permission-denied", "Staff statements are switched off for this practice.");
   if (profile.role !== "System Admin") {
     const capabilities = await getEffectiveCapabilities(db, profile.role, profile);
     if (!hasCapability(capabilities, "governance.concernsTeam")) throw new HttpsError("permission-denied", "You need concerns team access to ask for a statement.");
@@ -946,8 +947,20 @@ async function requireStatementsTeam(request) {
 }
 async function requireStatementsOn() {
   const config = await db.collection("practice_config").doc("main").get();
-  if (!statementsSwitchedOn(config.data())) throw new HttpsError("failed-precondition", "Clinician statements are not switched on for this practice.");
+  if (!statementsSwitchedOn(config.data())) throw new HttpsError("failed-precondition", "Staff statements are not switched on for this practice.");
 }
+
+// Spelling and grammar help while writing a statement (never changes what is said). Off unless the practice turns it on; no login, only the statement link. See services/proofreadService.js.
+exports.statementProofread = onCall(
+  { region: "europe-west2", timeoutSeconds: 60, memory: "256MiB", maxInstances: 5, secrets: [AZURE_OPENAI_KEY, AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_DEPLOYMENT] },
+  async (request) => {
+    await requireStatementsOn();
+    return proofreading.proofread({
+      db, token: request.data?.token, text: request.data?.text,
+      azure: { endpoint: AZURE_OPENAI_ENDPOINT.value(), key: AZURE_OPENAI_KEY.value(), deployment: AZURE_OPENAI_DEPLOYMENT.value() },
+    });
+  }
+);
 
 exports.createStatementRequest = onCall({ region: "europe-west2", timeoutSeconds: 30 }, async (request) => {
   const { name } = await requireStatementsTeam(request);
@@ -963,7 +976,9 @@ exports.withdrawStatementRequest = onCall({ region: "europe-west2", timeoutSecon
 // no sign-in: the link is the key
 exports.statementOpen = onCall({ region: "europe-west2", timeoutSeconds: 20, maxInstances: 5 }, async (request) => {
   await requireStatementsOn();
-  return statements.openStatement({ db, token: request.data?.token });
+  const view = await statements.openStatement({ db, token: request.data?.token });
+  const config = await db.collection("practice_config").doc("main").get();
+  return { ...view, aiHelp: config.data()?.statementAiHelp === true };
 });
 
 exports.statementSave = onCall({ region: "europe-west2", timeoutSeconds: 20, maxInstances: 5 }, async (request) => {
@@ -982,7 +997,7 @@ exports.statementSend = onCall({ region: "europe-west2", timeoutSeconds: 30, max
     // the signing is written to the audit log first: no audit entry, no signature
     audit: ({ requestId, method, namesChecked }) => appendGovernedAuditEvent({
       db, auth: request.auth, profile,
-      data: { action: "governance.statement.signed", module: "governance", targetType: "concern_statement", targetId: requestId, summary: `A clinician statement was signed and sent (${method === "typed" ? "typed name and date" : "drawn signature"})`, classification: "governance", metadata: { method, namesChecked } },
+      data: { action: "governance.statement.signed", module: "governance", targetType: "concern_statement", targetId: requestId, summary: `A staff statement was signed and sent (${method === "typed" ? "typed name and date" : "drawn signature"})`, classification: "governance", metadata: { method, namesChecked } },
     }),
   });
 });

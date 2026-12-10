@@ -1,7 +1,7 @@
 // Clinician statements in training and demo mode: it works on this device only, is always on there, and cannot be mistaken for a real link.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEMO_PREFIX, demoAsk, demoOpen, demoSave, demoSend, demoStatementsOn, demoSubscribe, demoWithdraw, isDemoToken } from "../src/modules/governance/statementDemo.js";
+import { DEMO_PREFIX, demoAsk, demoOpen, demoProofread, demoSave, demoSend, demoStatementsOn, demoSubscribe, demoWithdraw, isDemoToken } from "../src/modules/governance/statementDemo.js";
 import { emptyStatement } from "../src/modules/governance/statementModel.js";
 
 const store = new Map();
@@ -60,6 +60,25 @@ t("a practice request can be withdrawn, another concern's list is separate, and 
   assert.throws(() => demoOpen("demo-nope"), /not on this device/);
   let other = []; demoSubscribe("c1", (r) => { other = r; });
   assert.ok(other.every((r) => r.concernId === "c1"));
+});
+
+t("the practice spelling helper only fixes slips, lists them, and leaves a good sentence alone", () => {
+  const r = demoProofread("i recieved teh call.  the pateint was upset.");
+  assert.equal(r.text, "I received the call. The patient was upset.");
+  assert.ok(r.changes.length >= 4);
+  assert.deepEqual(demoProofread("I received the call.").changes, []);
+});
+
+t("the AI helper is off unless switched on, is only under the answers, and never changes anything by itself", () => {
+  const service = read("../functions/services/proofreadService.js");
+  assert.match(service, /config\.statementAiHelp !== true/);
+  assert.match(service, /requestFor\(\{ db, token, now, write: true \}\)/, "only for a statement link that is still open");
+  assert.match(service, /store: false/);
+  const button = read("../src/modules/governance/components/ProofreadButton.jsx");
+  assert.match(button, /Use these corrections/);
+  assert.match(button, /Keep mine/);
+  assert.match(read("../src/modules/governance/components/StatementPage.jsx"), /view\.aiHelp && <ProofreadButton/);
+  assert.match(read("../src/pages/PracticeAdministration.jsx"), /statementAiHelp === true/);
 });
 
 t("the wiring: the switch is bypassed in practice modes, the page says it is practice, and real links never reach the practice store", () => {

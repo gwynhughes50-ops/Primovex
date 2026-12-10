@@ -2,7 +2,7 @@ import { httpsCallable } from "firebase/functions";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { db, functions } from "@/lib/firebase";
 import { moduleMode } from "@/core/identity/moduleAccess";
-import { demoAsk, demoOpen, demoSave, demoSend, demoStatementsOn, demoSubscribe, demoWithdraw, isDemoToken } from "@/modules/governance/statementDemo";
+import { demoAsk, demoOpen, demoProofread, demoSave, demoSend, demoStatementsOn, demoSubscribe, demoWithdraw, isDemoToken } from "@/modules/governance/statementDemo";
 
 // The calls behind clinician statements. The server does the real checking (who may ask, whether the link is good, what is kept); these only carry the words there and back.
 const tryNow = async (fn) => fn();
@@ -29,6 +29,9 @@ export const openStatement = (token) => isDemoToken(token) ? tryNow(() => demoOp
 export const saveStatementDraft = (token, content) => isDemoToken(token) ? tryNow(() => demoSave(token, content)) : call("statementSave", { token, content });
 // how: { method: "drawn", signature } or { method: "typed", typedName }
 export const sendSignedStatement = (token, content, how, confirmedNoNames = false, signedBy = "") => isDemoToken(token) ? tryNow(() => demoSend(token, content, how, signedBy)) : call("statementSend", { token, content, ...how, confirmedNoNames });
+
+// spelling and grammar only; the server refuses anything that changes what was said
+export const proofreadStatement = (token, text) => isDemoToken(token) ? tryNow(() => demoProofread(text)) : call("statementProofread", { token, text });
 
 // The words to show for a failed call: the server's own sentence, or a plain one.
 export const statementError = (error) => {

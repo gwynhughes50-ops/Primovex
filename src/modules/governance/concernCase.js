@@ -212,7 +212,7 @@ export function updateChoices(concern = {}, steps = [], now = new Date(), { stat
     { key: "contacted", group: "The patient", label: "We spoke or wrote to them", hint: "A letter, email, phone call or meeting" },
     { key: "letter_ready", group: "The case", label: "The final response letter is ready to send", hint: review.ready ? "Everyone involved has accepted it" : "Outside parties have not all accepted yet" },
     { key: "extend", group: "The case", label: "We need more time", hint: "Move the final response deadline" },
-    ...(statements ? [{ key: "statement_request", group: "The case", label: "Ask a clinician for a statement", hint: "Sends them a link to write it step by step; they sign it on their phone" }] : []),
+    ...(statements ? [{ key: "statement_request", group: "The case", label: "Ask a member of staff for a statement", hint: "Sends them a link to write it step by step; they sign it on their phone" }] : []),
     { key: "longer_letter", group: "The case", label: "Write to say we need longer to investigate", hint: "A letter or email to the patient, a relative, their representative or an organisation" },
     { key: "owner", group: "The case", label: "Pass it to someone else", hint: "Change who deals with it" },
     { key: "share", group: "The case", label: "Share it with a colleague", hint: "So they can see it" },

@@ -96,7 +96,7 @@ async function createRequest({ db, callerUid, callerName, data = {}, now = new D
     expiresAt: Timestamp.fromDate(expiresAt),
   });
   await db.collection(TIMELINE).add({
-    concernId, type: "statement_requested", title: "Clinician statement requested",
+    concernId, type: "statement_requested", title: "Statement requested",
     message: `Asked ${clinicianName} for a statement${dueOn ? `, due ${dueOn.split("-").reverse().join("/")}` : ""}.`,
     actorUid: callerUid, actorName: tidy(callerName, 80) || "A colleague", createdAt: FieldValue.serverTimestamp(),
   });
@@ -196,7 +196,7 @@ async function sendStatement({ db, token, content, method = "drawn", signature =
   });
   const concernSnap = await db.collection("governance_concerns").doc(request.concernId).get();
   const concern = concernSnap.exists ? concernSnap.data() || {} : {};
-  await db.collection(TIMELINE).add({ concernId: request.concernId, type: "statement_received", title: "Clinician statement received", message: `${signedByName || request.clinicianName} signed and sent their statement (${method === "typed" ? "typed name and date" : "drawn signature"}).`, actorUid: null, actorName: request.clinicianName || "Clinician", createdAt: FieldValue.serverTimestamp() });
+  await db.collection(TIMELINE).add({ concernId: request.concernId, type: "statement_received", title: "Statement received", message: `${signedByName || request.clinicianName} signed and sent their statement (${method === "typed" ? "typed name and date" : "drawn signature"}).`, actorUid: null, actorName: request.clinicianName || "Clinician", createdAt: FieldValue.serverTimestamp() });
   const told = new Set([request.createdByUid, concern.ownerUid].filter(Boolean));
   const batch = db.batch();
   for (const uid of told) {

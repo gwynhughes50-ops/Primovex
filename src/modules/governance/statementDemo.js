@@ -40,7 +40,7 @@ export function demoOpen(token) {
   const r = find(token);
   if (r.status === "withdrawn") throw new Error("This request has been withdrawn.");
   if (r.status === "asked") patch(token, { status: "opened" });
-  return { reference: r.reference, patient: r.patientLabel, concerns: r.concerns, dueOn: r.dueOn, clinicianName: r.clinicianName, submitted: r.status === "submitted", content: r.content, training: true };
+  return { reference: r.reference, patient: r.patientLabel, concerns: r.concerns, dueOn: r.dueOn, clinicianName: r.clinicianName, submitted: r.status === "submitted", content: r.content, training: true, aiHelp: true };
 }
 
 export function demoSave(token, content) { const r = find(token); patch(token, { content: cleanStatement(content, r.concerns.length), status: r.status === "submitted" ? "submitted" : "draft" }); return { saved: true }; }
@@ -50,6 +50,20 @@ export function demoSend(token, content, how, signedBy) {
   const method = how?.method === "typed" ? "typed" : "drawn";
   patch(token, { content: cleanStatement(content, r.concerns.length), status: "submitted", statementDate: dayKey(new Date()), signMethod: method, signature: method === "drawn" ? String(how.signature || "") : "", signedTypedName: method === "typed" ? String(how.typedName || "") : "", signedByName: signedBy || r.clinicianName });
   return { sent: true, method };
+}
+
+// training and demo mode: a few fixes made on this device, to show how the helper works. Nothing is sent anywhere.
+const SLIPS = { teh: "the", recieved: "received", recieve: "receive", seperate: "separate", definately: "definitely", occured: "occurred", adress: "address", untill: "until", wich: "which", alot: "a lot", wasnt: "wasn't", didnt: "didn't", dont: "don't", cant: "can't", im: "I'm", pateint: "patient", docter: "doctor", apointment: "appointment" };
+export function demoProofread(text) {
+  const original = String(text || "");
+  const changes = [];
+  const note = (from, to) => { if (from !== to) changes.push({ from, to }); return to; };
+  const fixed = original
+    .replace(/\b[A-Za-z]+\b/g, (w) => { const to = SLIPS[w.toLowerCase()]; return to ? note(w, w[0] === w[0].toUpperCase() ? to[0].toUpperCase() + to.slice(1) : to) : w; })
+    .replace(/\bi\b(?![.'’]\w)/g, (w) => note(w, "I"))
+    .replace(/(^|[.!?]\s+|\n\s*)([a-z])(\w*)/g, (all, lead, first, rest) => lead + note(first + rest, first.toUpperCase() + rest))
+    .replace(/[ \t]{2,}/g, " ");
+  return { ok: true, text: fixed, changes };
 }
 
 export function demoWithdraw(token) { patch(token, { status: "withdrawn" }); return { ok: true }; }

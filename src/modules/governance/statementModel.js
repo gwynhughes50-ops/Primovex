@@ -1,4 +1,5 @@
-// The clinician statement for a concern: the questions (from the practice's "Clinician statement: concern investigation" template), what a finished statement must contain, and how it is cleaned.
+// A statement for a concern, from any member of staff (clinical or not): the questions (from the practice's "Clinician statement: concern investigation" template), what a finished statement
+// must contain, and how it is cleaned. A registration number is only asked for as a must from roles that have to be registered, and the non-clinical roles are not asked clinical questions.
 // Pure, and shared: the page the clinician fills in, the server that keeps it and the tests all use this one copy (the server's is built from it: npm run build:statement-core).
 // The patient is only ever shown by EMIS number, or initials and date of birth: never a name. The clinician is asked not to type one either.
 
@@ -8,26 +9,32 @@ export const MAX_CONTACTS = 12;
 export const MAX_CONCERNS = 10;
 export const MAX_DATES = 40;
 
-export const ROLES = ["GP Partner", "Salaried GP", "Locum GP", "GP Registrar", "Advanced Nurse Practitioner", "Practice Nurse", "Healthcare Assistant", "Clinical Pharmacist", "Paramedic", "Physiotherapist", "Other"];
+export const ROLES = ["GP Partner", "Salaried GP", "Locum GP", "GP Registrar", "Advanced Nurse Practitioner", "Practice Nurse", "Healthcare Assistant", "Mental Health Practitioner", "Clinical Pharmacist", "Pharmacy Technician", "Paramedic", "Physiotherapist", "Practice Manager", "Reception or Care Navigator", "Secretary or Administrator", "Other"];
+// these must give a registration number; anyone else may give one if they have it
+const REGISTERED_ROLES = new Set(["GP Partner", "Salaried GP", "Locum GP", "GP Registrar", "Advanced Nurse Practitioner", "Practice Nurse", "Clinical Pharmacist", "Paramedic", "Physiotherapist"]);
+export const needsRegistration = (role) => REGISTERED_ROLES.has(role);
+const NON_CLINICAL_ROLES = new Set(["Practice Manager", "Reception or Care Navigator", "Secretary or Administrator"]);
+export const isNonClinical = (role) => NON_CLINICAL_ROLES.has(role);
 export const CONTACT_TYPES = [
   { key: "face_to_face", label: "Face to face" },
   { key: "telephone", label: "Telephone" },
   { key: "video", label: "Video" },
   { key: "home_visit", label: "Home visit" },
   { key: "results", label: "Review of results or photographs" },
+  { key: "message", label: "Online request, email or message" },
 ];
 
 // What every step says to the clinician (the template's guidance, shortened to the point). `help` is shown above the question; `example` is shown as a model of the style.
 export const GUIDANCE = [
   "Write in the first person (“I”), in plain English, and in date order.",
-  "Stick to facts: what happened, what you found, what you decided and why.",
+  "Stick to facts: what happened, what you did or found, what you decided and why.",
   "Make clear where each piece of information comes from: “My record states…”, “I recall…” or “It is my usual practice to…”. Never present memory or usual practice as if it were in the notes.",
   "Check every date, time and drug name against the records. For a recorded call, use the time the call started.",
   "If a call was recorded, your account must match the recording. The patient or family can ask to hear it, and the practice can let you listen first.",
-  "Only describe your own care. Do not comment on other clinicians. Do not speculate about whether anything caused or changed the outcome.",
+  "Only describe what you did yourself. Do not comment on what colleagues did. Do not speculate about whether anything caused or changed the outcome.",
   "Spell out abbreviations the first time you use them. It is fine, and encouraged, to say you are sorry for the distress. This is not an admission of fault.",
   "Do not write the patient's name or anyone else's name. Say “the patient”, “the patient's daughter” and so on.",
-  "You can ask your medical defence organisation for advice before you send this.",
+  "You can ask your defence organisation or union for advice before you send this.",
 ];
 
 // the steps, in order. kind: "text" is one long answer; "details", "contacts", "responses" and "sign" are their own screens.
@@ -71,6 +78,25 @@ export const CONTACT_FIELDS = [
   { key: "plan", label: "Plan: treatment, prescriptions (drug name, dose, frequency), referrals (to whom, how urgent, when sent) and follow-up", kind: "text", required: false },
   { key: "advice", label: "Advice and safety-netting: what you told the patient or family to do, when, and what to do if things got worse or the plan could not be followed", kind: "text", required: false },
 ];
+
+// what non-clinical staff are asked instead, so nobody at the front desk is asked for an examination or a diagnosis
+const NON_CLINICAL_STEPS = {
+  intro: { help: "Say who you are, your job, and what you were doing on the day (for example on the front desk or the phones). Say that you are making the statement at the request of the practice for its investigation of a concern.", example: "I am a receptionist at the practice. On the day in question I was answering the telephones. I make this statement at the request of the practice, to assist its investigation of a concern raised by the patient's daughter." },
+  sources: { help: "List what you have used to prepare this statement: your notes on the record, messages or tasks, call recordings, and your own memory. If you have little or no memory of the contact, say so. That is normal and acceptable.", example: "I have prepared this statement from the task I recorded and the recording of the call. I have some recollection of the call itself." },
+  background: { help: "Briefly set out what you knew at the time, such as why the patient or family got in touch and anything already on the record that you saw. Keep this to what you knew then, not what was found out later." },
+  reasoning: { title: "5. What you did and why", help: "Explain why you did what you did, based on what you knew at the time: the procedure or guidance you followed, who you passed it to, and why. If it is not recorded, say so clearly, for example “This is not recorded, but…”.", example: "I followed the practice's usual process for a same day request. I asked the questions on the care navigation guide and passed the request to the duty doctor." },
+  reflection: { help: "Reflect honestly, but focus on learning rather than blame. Useful phrasing includes “With the benefit of hindsight…”, “I have reflected on…” and “In future I will…”. Consider: what went well; what you might do differently, and why; and any practice systems that made things harder.", example: "I am sorry for the distress the family experienced. With the benefit of hindsight, I have reflected on how I explained the next steps. In future I will confirm when to expect a call back." },
+};
+// A step as that role sees it
+export const stepFor = (step, role) => (step && isNonClinical(role) ? { ...step, ...(NON_CLINICAL_STEPS[step.id] || {}) } : step);
+
+const CLINICAL_ONLY = new Set(["examination", "investigations", "assessment", "plan"]);
+const NON_CLINICAL_LABELS = {
+  history: "What was said and done: what you were told and what you did. Begin with “My record states…”, then add anything you recall that is not written down, beginning “I also recall…”",
+  advice: "What you told the patient or family would happen next, and who you passed it to and when",
+};
+// The questions for one contact as that role is asked them
+export const contactFieldsFor = (role) => (isNonClinical(role) ? CONTACT_FIELDS.filter((f) => !CLINICAL_ONLY.has(f.key)).map((f) => (NON_CLINICAL_LABELS[f.key] ? { ...f, label: NON_CLINICAL_LABELS[f.key] } : f)) : CONTACT_FIELDS);
 
 // the checks the clinician ticks before sending (the template's closing list)
 export const CHECKLIST = [
@@ -148,7 +174,9 @@ export function stepProblems(stepId, content, { concerns = [] } = {}) {
     if (!c.details.name) out.push("Give your full name.");
     if (!c.details.role) out.push("Choose your role.");
     else if (c.details.role === "Other" && !c.details.roleOther) out.push("Say what your role is.");
-    if (!/^[A-Za-z0-9 /-]{4,30}$/.test(c.details.registration)) out.push("Give your professional registration number (GMC, NMC, HCPC or similar).");
+    const registration = c.details.registration;
+    if (!registration && needsRegistration(c.details.role)) out.push("Give your professional registration number (GMC, NMC, HCPC or similar).");
+    else if (registration && !/^[A-Za-z0-9 /-]{4,30}$/.test(registration)) out.push("Check the registration number, or leave it empty if you do not have one.");
     if (!c.details.dates.length) out.push("Add at least one date you were involved with this patient.");
   } else if (step.kind === "text") {
     if (step.required && !c.text[step.field]) out.push("Write something here. This part has to be completed.");
@@ -156,7 +184,7 @@ export function stepProblems(stepId, content, { concerns = [] } = {}) {
     const used = c.contacts.filter((x) => Object.values(x).some(Boolean));
     if (!used.length) out.push("Describe at least one contact with the patient.");
     used.forEach((x, i) => {
-      for (const f of CONTACT_FIELDS) if (f.required && !x[f.key]) out.push(`Contact ${i + 1}: ${f.kind === "pick" ? "choose the type of contact" : f.kind === "date" ? "give the date" : "complete the history"}.`);
+      for (const f of CONTACT_FIELDS) if (f.required && !x[f.key]) out.push(`Contact ${i + 1}: ${f.kind === "pick" ? "choose the type of contact" : f.kind === "date" ? "give the date" : isNonClinical(c.details.role) ? "say what was said and done" : "complete the history"}.`);
     });
   } else if (step.kind === "responses") {
     concerns.forEach((_, i) => { if (!c.responses[i]) out.push(`Concern ${i + 1}: write your response.`); });
@@ -169,7 +197,7 @@ export function stepProblems(stepId, content, { concerns = [] } = {}) {
 
 // everything that is missing: [{ step, problems }]
 export function allProblems(content, opts = {}) {
-  return STEPS.filter((s) => s.kind !== "start").map((s) => ({ step: s.id, title: s.title, problems: stepProblems(s.id, content, opts) })).filter((x) => x.problems.length);
+  return STEPS.filter((s) => s.kind !== "start").map((s) => ({ step: s.id, title: stepFor(s, content?.details?.role).title, problems: stepProblems(s.id, content, opts) })).filter((x) => x.problems.length);
 }
 
 // ---- the request that goes with it ----
@@ -189,15 +217,17 @@ export function cleanConcernLines(lines) {
 // The statement as plain text, in the order of the template (for printing and for the case).
 export function statementText(content, { reference = "", patient = "", concerns = [], submittedOn = "", signedBy = "", signMethod = "drawn", typedName = "" } = {}) {
   const c = content;
-  const lines = ["Clinician statement: concern investigation", "Private and confidential", ""];
-  lines.push(`Concern reference: ${reference}`, `Patient: ${patient}`, `Name: ${c.details.name}`, `Role: ${c.details.role === "Other" ? c.details.roleOther : c.details.role}`, `Professional registration: ${c.details.registration}`, `Date(s) of involvement: ${c.details.dates.map(ukDate).join(", ")}`, `Date of this statement: ${ukDate(submittedOn)}`, "");
-  for (const s of STEPS) {
+  const lines = ["Statement: concern investigation", "Private and confidential", ""];
+  lines.push(`Concern reference: ${reference}`, `Patient: ${patient}`, `Name: ${c.details.name}`, `Role: ${c.details.role === "Other" ? c.details.roleOther : c.details.role}`, `Professional registration: ${c.details.registration || "none"}`, `Date(s) of involvement: ${c.details.dates.map(ukDate).join(", ")}`, `Date of this statement: ${ukDate(submittedOn)}`, "");
+  const fields = contactFieldsFor(c.details.role);
+  for (const step of STEPS) {
+    const s = stepFor(step, c.details.role);
     if (s.kind === "text" && c.text[s.field]) lines.push(s.title, c.text[s.field], "");
     if (s.kind === "contacts") {
       lines.push(s.title);
       c.contacts.filter((x) => Object.values(x).some(Boolean)).forEach((x, i) => {
         lines.push(`Contact ${i + 1}: ${ukDate(x.date)}${x.time ? ` ${x.time}` : ""}`, `Type of contact: ${CONTACT_TYPES.find((t) => t.key === x.type)?.label || ""}`);
-        for (const f of CONTACT_FIELDS.filter((f) => f.kind === "text" && x[f.key])) lines.push(`${f.label.split(/[:(]/)[0].trim()}: ${x[f.key]}`);
+        for (const f of fields.filter((f) => f.kind === "text" && x[f.key])) lines.push(`${f.label.split(/[:(,]/)[0].trim()}: ${x[f.key]}`);
         lines.push("");
       });
     }

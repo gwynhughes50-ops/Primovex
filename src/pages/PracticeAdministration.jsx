@@ -344,6 +344,22 @@ export default function PracticeAdministration() {
   // who Clinician statements (a statement asked of a clinician for a concern, written from a link) is on for: off for everyone unless it has been deliberately turned on
   const statementsMode = moduleMode("statements", practice?.moduleToggles?.statements, user?.uid);
 
+  // AI spelling and grammar help while writing a statement: its own switch, off unless turned on, because the words typed go to the AI service
+  const statementAiOn = practice?.statementAiHelp === true;
+  const setStatementAi = async (on) => {
+    if (!requireManage()) return;
+    beginAction();
+    try {
+      setBusy(true);
+      await savePracticeConfig({ statementAiHelp: on }, actor);
+      setSuccess(on ? "Spelling and grammar help is now on in statements." : "Spelling and grammar help is now off.");
+    } catch (err) {
+      setError(err?.message || "That could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const setStatementsMode = async (mode) => {
     if (!requireManage()) return;
     beginAction();
@@ -353,7 +369,7 @@ export default function PracticeAdministration() {
         { moduleToggles: { ...(practice?.moduleToggles || {}), statements: moduleToggleFor(mode, user?.uid, practice?.moduleToggles?.statements) } },
         actor
       );
-      setSuccess(mode === "everyone" ? "Clinician statements are on for the concerns team." : mode === "me" ? "Clinician statements are now on for you only." : "Clinician statements are now off for everyone.");
+      setSuccess(mode === "everyone" ? "Staff statements are on for the concerns team." : mode === "me" ? "Staff statements are now on for you only." : "Staff statements are now off for everyone.");
     } catch (err) {
       console.error(err);
       setError(err?.message || "Failed to update module access.");
@@ -813,14 +829,19 @@ export default function PracticeAdministration() {
               </div>
               <div className="mt-4 rounded-xl mt-card-strong border p-4 space-y-3">
                 <div>
-                  <div className="font-bold mt-text-primary">Clinician statements (a clinician writes a statement for a concern from a link)</div>
+                  <div className="font-bold mt-text-primary">Staff statements (a member of staff writes a statement for a concern from a link)</div>
                   <div className="text-xs mt-text-secondary" role="status">{statementsMode === "everyone" ? "On for the concerns team" : statementsMode === "me" ? "On for you only" : "Off for everyone, you included"}</div>
                   <div className="text-xs mt-text-secondary mt-1">The statement is clinical writing kept on the case. Turn it on for everyone only once the data protection paperwork is agreed. While it is off, no link works.</div>
                 </div>
-                <div className="flex flex-wrap gap-2" role="group" aria-label="Who Clinician statements is on for">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Who Staff statements is on for">
                   {[["off", "Off for everyone"], ["me", "Only me"], ["everyone", "Everyone with access"]].map(([mode, label]) => (
                     <Button key={mode} variant={statementsMode === mode ? "default" : "outline"} aria-pressed={statementsMode === mode} disabled={busy || !canManage || statementsMode === mode} onClick={() => setStatementsMode(mode)}>{label}</Button>
                   ))}
+                </div>
+                <div className="border-t pt-3">
+                  <div className="font-semibold text-sm mt-text-primary">AI spelling and grammar help while writing: {statementAiOn ? "On" : "Off"}</div>
+                  <div className="text-xs mt-text-secondary mt-1">It only corrects spelling, punctuation and grammar, and the writer chooses whether to use each suggestion. The words typed are sent to the practice&rsquo;s Azure AI, with names swapped out first. Keep it off until it is in the data protection paperwork.</div>
+                  <div className="mt-2"><Button variant="outline" disabled={busy || !canManage} onClick={() => setStatementAi(!statementAiOn)}>{statementAiOn ? "Turn it off" : "Turn it on"}</Button></div>
                 </div>
               </div>
             </Card>

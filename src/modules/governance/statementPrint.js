@@ -12,7 +12,7 @@ export const textOfRequest = (request) => statementText(request.content, {
 
 export function statementHtml(request) {
   const signature = PNG.test(String(request.signature || "")) ? `<p><img alt="Signature" src="${request.signature}" style="max-width:260px;border-bottom:1px solid #111"></p>` : "";
-  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Clinician statement ${esc(request.reference)}</title><style>
+  return `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Statement ${esc(request.reference)}</title><style>
 @page { size: A4; margin: 20mm; }
 body { font: 11pt/1.45 Arial, Helvetica, sans-serif; color: #111; margin: 0; }
 .statement { white-space: pre-wrap; }

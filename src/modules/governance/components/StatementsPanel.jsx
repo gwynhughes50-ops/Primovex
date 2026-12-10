@@ -24,8 +24,8 @@ export default function StatementsPanel({ concern, canRead = false }) {
     try { await withdrawStatement(id); setSure(""); } catch (e) { setProblem(statementError(e)); } finally { setBusy(false); }
   }
   return (
-    <section className="mt-4 rounded-2xl border border-[var(--medtrak-border)] p-4" aria-label="Clinician statements">
-      <h3 className="text-sm font-black">Clinician statements</h3>
+    <section className="mt-4 rounded-2xl border border-[var(--medtrak-border)] p-4" aria-label="Staff statements">
+      <h3 className="text-sm font-black">Staff statements</h3>
       <ul className="mt-2 divide-y divide-[var(--medtrak-border)] text-sm">
         {rows.map((r) => {
           const status = requestStatus({ status: r.status, expiresAtMs: r.expiresAt?.toMillis?.() || 0 });
