@@ -290,6 +290,39 @@ export const HELP_ARTICLES = [
 
   // ---- governance ------------------------------------------------------------------------------------
   {
+    id: "set-up-assurance-calendar",
+    title: "Set up the audit and assurance calendar",
+    topic: "Governance",
+    asks: ["how do i set up the audit and assurance calendar", "set up the audit calendar", "add the health board desktop review items", "assurance calendar", "add an audit to the calendar"],
+    keywords: ["audit", "assurance", "calendar", "desktop", "review", "health", "board", "owner", "deputy"],
+    needs: "assurance.manage",
+    where: "desktop",
+    steps: [
+      "Go to Audit and assurance in the left menu and press \"Add to the calendar\".",
+      "Under the Health Board's desktop review list, tick each item to add and choose an owner and a deputy from the staff list. You can change them later.",
+      "Choose when the first review is due, then press \"Add selected\". For something of the practice's own, use the form underneath.",
+      "Each item shows if it is overdue, due soon or has no owner. Primovex holds totals only, never a patient: the patient searches stay in EMIS.",
+      "Once a quarter press \"Quarterly report for the partners\" to print or save the report. Primovex records that it was made.",
+    ],
+    open: { label: "Open Audit and assurance", route: "/assurance" },
+  },
+  {
+    id: "record-assurance-review",
+    title: "Record a review on the audit and assurance calendar",
+    topic: "Governance",
+    asks: ["how do i record an audit review", "i have done the audit", "update the audit figure", "how do i log a review", "enter the search figure"],
+    keywords: ["audit", "assurance", "review", "figure", "baseline", "evidence"],
+    needs: "assurance.lead",
+    where: "desktop",
+    steps: [
+      "Go to Audit and assurance in the left menu and find your item. The most urgent are at the top.",
+      "Press \"Record a review\". Enter the date, the figure from the search (the total only) and say where the evidence is kept, for example the saved EMIS search and the folder holding the list.",
+      "Add a short note if you want to. Never type a patient's name, NHS number or EMIS number: Primovex refuses anything that looks like one.",
+      "Save. The next review is dated from the day you did this one, and the first figure becomes the baseline the later ones are compared with.",
+    ],
+    open: { label: "Open Audit and assurance", route: "/assurance" },
+  },
+  {
     id: "new-sar",
     title: "Log a new subject access request (SAR)",
     topic: "SARs and concerns",

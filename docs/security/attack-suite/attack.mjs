@@ -2230,6 +2230,94 @@ async function main() {
     for (const who of [holder, borrower, reception, readonly, partner, anon]) await assertFails(getDocs(collection(who, "it_computer_events")));
   });
 
+  console.log("\n=== 31c. Audit and assurance calendar (assurance_items, assurance_events, assurance_reports) ===");
+  const assureViewer = testEnv.authenticatedContext("assureview-uid").firestore(); // a custom role with assurance.read only
+  const assureLead = testEnv.authenticatedContext("assurelead-uid").firestore(); // owner of one item
+  const assureDeputy = testEnv.authenticatedContext("assuredep-uid").firestore(); // deputy of the same item
+  const AI = "assurance_items"; const AE = "assurance_events"; const AR = "assurance_reports";
+  const aItem = (extra = {}) => ({ title: "Asthma and beta-blockers", indicator: "PS04", area: "Prescribing safety", frequency: "quarterly", unit: "patients", direction: "lower", ownerUid: "assurelead-uid", ownerName: "Lead", deputyUid: "assuredep-uid", deputyName: "Dep", memberUids: ["assurelead-uid", "assuredep-uid"], evidenceWhere: "", baselineFigure: null, baselineOn: "", lastFigure: null, lastReviewedOn: "", lastNote: "", nextDueOn: "2026-12-31", reviews: 0, active: true, ...extra });
+  const aEvent = (uid, extra = {}) => ({ itemId: "a-lead", itemTitle: "Asthma and beta-blockers", type: "reviewed", text: "reviewed", onDay: "2026-12-10", byUid: uid, byName: "x", memberUids: ["assurelead-uid", "assuredep-uid"], detail: {}, createdAt: serverTimestamp(), ...extra });
+  const aReport = (uid, extra = {}) => ({ quarter: "Q4 2026", onDay: "2026-12-14", total: 10, overdue: 0, soon: 1, unassigned: 0, ok: 9, byUid: uid, byName: "x", createdAt: serverTimestamp(), ...extra });
+  const review = { lastReviewedOn: "2026-12-10", lastFigure: 14, lastNote: "Searched", nextDueOn: "2027-03-10", reviews: 1, baselineFigure: 14, baselineOn: "2026-12-10", updatedAt: serverTimestamp() };
+  await seed(async (db) => {
+    await setDoc(doc(db, "roles", "Assurance Viewer"), { name: "Assurance Viewer", capabilities: ["assurance.read", "dashboard.read"], builtIn: false });
+    await setDoc(doc(db, "users", "assureview-uid"), { role: "Assurance Viewer", displayName: "Viewer" });
+    await setDoc(doc(db, "users", "assurelead-uid"), { role: "User", displayName: "Lead" });
+    await setDoc(doc(db, "users", "assuredep-uid"), { role: "User", displayName: "Dep" });
+    await setDoc(doc(db, AI, "a-lead"), aItem());
+    await setDoc(doc(db, AI, "a-other"), aItem({ title: "Cervical screening", ownerUid: "x", deputyUid: "", memberUids: ["x"] }));
+    await setDoc(doc(db, AE, "ae-seed"), aEvent("pm-uid", { createdAt: new Date(), type: "added" }));
+  });
+  await check("The Practice Manager and an administrator CAN list the calendar, add an item and change anything on it", async () => {
+    for (const who of [pm, admin]) await assertSucceeds(getDocs(collection(who, AI)));
+    await assertSucceeds(setDoc(doc(pm, AI, "a-new-1"), aItem({ memberUids: [] })));
+    await assertSucceeds(updateDoc(doc(pm, AI, "a-new-1"), { ownerUid: "x", memberUids: ["x"], frequency: "monthly" }));
+  });
+  await check("Someone with assurance.read CAN see every item and report but CANNOT add, change or remove anything", async () => {
+    await assertSucceeds(getDocs(collection(assureViewer, AI)));
+    await assertSucceeds(getDocs(collection(assureViewer, AE)));
+    await assertFails(setDoc(doc(assureViewer, AI, "a-v"), aItem()));
+    await assertFails(updateDoc(doc(assureViewer, AI, "a-lead"), { ...review }));
+    await assertFails(deleteDoc(doc(assureViewer, AI, "a-lead")));
+    await assertFails(addDoc(collection(assureViewer, AE), aEvent("assureview-uid")));
+  });
+  await check("The owner and the deputy CAN see their own item (a query for their items), and CAN record a review on it with its history line", async () => {
+    for (const [who, uid] of [[assureLead, "assurelead-uid"], [assureDeputy, "assuredep-uid"]]) {
+      await assertSucceeds(getDocs(query(collection(who, AI), where("memberUids", "array-contains", uid))));
+      await assertSucceeds(getDoc(doc(who, AI, "a-lead")));
+    }
+    const batch = writeBatch(assureLead);
+    batch.update(doc(assureLead, AI, "a-lead"), review);
+    batch.set(doc(collection(assureLead, AE)), aEvent("assurelead-uid"));
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDocs(query(collection(assureDeputy, AE), where("memberUids", "array-contains", "assuredep-uid"))));
+  });
+  await check("The owner CANNOT see another item or list the whole calendar, change who owns it, its dates of the other kind, or its baseline once set, or delete it", async () => {
+    await assertFails(getDoc(doc(assureLead, AI, "a-other")));
+    await assertFails(getDocs(collection(assureLead, AI)));
+    await assertFails(getDocs(collection(assureLead, AE)));
+    await assertFails(updateDoc(doc(assureLead, AI, "a-lead"), { ownerUid: "assurelead-uid", memberUids: ["assurelead-uid"], deputyUid: "" }));
+    await assertFails(updateDoc(doc(assureLead, AI, "a-lead"), { memberUids: ["assurelead-uid", "assuredep-uid", "someone"] }));
+    await assertFails(updateDoc(doc(assureLead, AI, "a-lead"), { frequency: "annually" }));
+    await assertFails(updateDoc(doc(assureLead, AI, "a-lead"), { baselineFigure: 1 }));
+    await assertFails(updateDoc(doc(assureLead, AI, "a-lead"), { active: false }));
+    await assertFails(updateDoc(doc(assureLead, AI, "a-other"), review));
+    await assertFails(deleteDoc(doc(assureLead, AI, "a-lead")));
+    await assertFails(setDoc(doc(assureLead, AI, "a-mine"), aItem()));
+  });
+  await check("Nobody else CAN read or change the calendar: staff, a partner, a reader of other things, or someone signed out", async () => {
+    for (const who of [reception, readonly, partner, caretaker, nurse, anon]) {
+      await assertFails(getDocs(collection(who, AI)));
+      await assertFails(getDoc(doc(who, AI, "a-lead")));
+      await assertFails(updateDoc(doc(who, AI, "a-lead"), review));
+      await assertFails(setDoc(doc(who, AI, "a-z"), aItem()));
+      await assertFails(getDocs(collection(who, AR)));
+    }
+  });
+  await check("Only an administrator CAN delete an item: not the Practice Manager", async () => {
+    await assertFails(deleteDoc(doc(pm, AI, "a-new-1")));
+    await assertSucceeds(deleteDoc(doc(admin, AI, "a-new-1")));
+  });
+  await check("A line in an item's history CAN only be added as yourself, as a manager or as the owner or deputy recording a review of their own item, and is never edited or removed", async () => {
+    await assertSucceeds(addDoc(collection(pm, AE), aEvent("pm-uid", { type: "edited" })));
+    await assertFails(addDoc(collection(pm, AE), aEvent("admin-uid")));
+    await assertFails(addDoc(collection(assureLead, AE), aEvent("pm-uid")));
+    await assertFails(addDoc(collection(assureLead, AE), aEvent("assurelead-uid", { type: "edited" })));
+    await assertFails(addDoc(collection(assureLead, AE), aEvent("assurelead-uid", { itemId: "a-other" })));
+    for (const who of [pm, admin, assureLead]) {
+      await assertFails(updateDoc(doc(who, AE, "ae-seed"), { text: "tampered" }));
+      await assertFails(deleteDoc(doc(who, AE, "ae-seed")));
+    }
+  });
+  await check("A record that the quarterly report was made CAN be added as yourself by a manager or reader, and never edited, removed or read by anyone else", async () => {
+    await assertSucceeds(addDoc(collection(pm, AR), aReport("pm-uid")));
+    await assertSucceeds(addDoc(collection(assureViewer, AR), aReport("assureview-uid")));
+    await assertFails(addDoc(collection(pm, AR), aReport("admin-uid")));
+    await assertFails(addDoc(collection(assureLead, AR), aReport("assurelead-uid")));
+    await assertSucceeds(getDocs(collection(assureViewer, AR)));
+    await assertFails(getDocs(collection(assureLead, AR)));
+  });
+
   console.log("\n=== 32. Fridge readings: archive with a reason, never delete (temperature_logs) ===");
   const fridgeLead = testEnv.authenticatedContext("fridgelead-uid").firestore(); // a custom role with temperature.archive only
   const TL = "temperature_logs";

@@ -29,6 +29,7 @@ export const ROUTE_MANIFEST = [
   // Read a supplier's delivery note and book the stock in: for whoever books deliveries in (anyone who can change stock), while Document reading is on for them.
   { path: "/book-in-delivery", label: "Book in a delivery", section: "operations", iconKey: "purchasing", capability: "documents.deliveryNote" },
   { path: "/reception-rota", label: "Reception rota", section: "operations", iconKey: "annualLeave", capability: "rota.read", anyOf: ["rota.read", "rota.manage"] },
+  { path: "/assurance", label: "Audit and assurance", section: "operations", iconKey: "compliance", capability: "assurance.read", anyOf: ["assurance.read", "assurance.manage", "assurance.lead"] },
   { path: "/it-equipment", label: "IT equipment", section: "operations", iconKey: "laptop", capability: "itAssets.read", anyOf: ["itAssets.read", "itAssets.manage"] },
   // Reached from the reminder a laptop's holder is sent and from the laptop's QR label, so it is not in everyone's sidebar.
   { path: "/my-laptop", label: "My laptop", section: "mywork", iconKey: "laptop", hiddenFromSidebar: true },

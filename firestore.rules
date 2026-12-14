@@ -773,6 +773,41 @@ match /subject_access_requests/{requestId} {
     }
 
     // -------------------------
+    // AUDIT AND ASSURANCE CALENDAR. Totals only, never a patient. Whoever has assurance.manage (the Practice Manager) sets it up and records anything; someone with assurance.read sees all of it. The owner or
+    // deputy of an item (memberUids) sees and reviews only their own, and can change nothing but the review facts, and the baseline only while it is still empty.
+    // -------------------------
+    function assuranceReader() { return isAdmin() || hasPermission("assurance", "read") || hasPermission("assurance", "manage"); }
+    function assuranceManager() { return isAdmin() || hasPermission("assurance", "manage"); }
+    function onAssuranceItem(data) { return signedIn() && request.auth.uid in data.get("memberUids", []); }
+
+    match /assurance_items/{itemId} {
+      allow get, list: if signedIn() && (assuranceReader() || onAssuranceItem(resource.data));
+      allow create: if signedIn() && assuranceManager();
+      allow update: if signedIn() && (assuranceManager()
+        || (onAssuranceItem(resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lastReviewedOn", "lastFigure", "lastNote", "nextDueOn", "reviews", "evidenceWhere", "baselineFigure", "baselineOn", "updatedAt"])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["baselineFigure", "baselineOn"]) || resource.data.get("baselineFigure", null) == null)));
+      allow delete: if isAdmin();
+    }
+
+    // One line for everything that happens to an item: never edited or removed, and only ever recorded as yourself.
+    match /assurance_events/{eventId} {
+      allow get, list: if signedIn() && (assuranceReader() || onAssuranceItem(resource.data));
+      allow create: if signedIn() && request.resource.data.byUid == request.auth.uid
+        && (assuranceManager()
+            || (request.auth.uid in get(/databases/$(database)/documents/assurance_items/$(request.resource.data.itemId)).data.get("memberUids", [])
+                && request.resource.data.type == "reviewed"));
+      allow update, delete: if false;
+    }
+
+    // A record that the quarterly report was made (counts only): never edited or removed.
+    match /assurance_reports/{reportId} {
+      allow get, list: if signedIn() && assuranceReader();
+      allow create: if signedIn() && assuranceReader() && request.resource.data.byUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // -------------------------
     // RECEPTION ROTA: the rules for each person, the weeks that have been built, and who is off
     // -------------------------
     // Whoever has rota.manage (the Practice Manager by default, and anyone given the permission as an exception) sets the rules, enters who is off and builds and changes the rota.
@@ -849,7 +884,7 @@ match /subject_access_requests/{requestId} {
       return
         role == "System Admin" ? ["*"] :
         role == "Practice Manager" ? ["governance.reportEvents", 
-          "stocktake.count", "stocktake.manage", "training.manage", "waste.read", "waste.manage", "timesheets.manage", "itAssets.manage", "rota.manage", "temperature.archive", "documents.intake",
+          "stocktake.count", "stocktake.manage", "training.manage", "waste.read", "waste.manage", "timesheets.manage", "itAssets.manage", "rota.manage", "assurance.manage", "temperature.archive", "documents.intake",
           "clinflow.read", "clinflow.capture", "clinflow.workflow", "clinflow.manage",
           "dashboard.read", "operations.read", "operations.manage",
           "inventory.read", "inventory.kits", "inventory.write", "inventory.adjust", "inventory.verify", "inventory.delete",

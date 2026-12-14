@@ -34,6 +34,7 @@ import Purchasing from "@/pages/Purchasing";
 import PracticeAdministration from "@/pages/PracticeAdministration";
 import GovernanceSARs from "@/pages/GovernanceSARs";
 import GovernanceSignificantEvents from "@/pages/GovernanceSignificantEvents";
+import Assurance from "@/pages/Assurance";
 import GovernanceConcerns from "@/pages/GovernanceConcerns";
 import Connect from "@/pages/Connect";
 import ThemeLab from "@/pages/ThemeLab";
@@ -123,6 +124,7 @@ export default function DesktopApp() {
         <Route path="my-timesheet" element={<MyTimesheet />} />
         <Route path="my-rota" element={<div className="mx-auto max-w-xl space-y-4"><h1 className="text-2xl font-black text-slate-50">My rota</h1><MyRota /></div>} />
         <Route path="reception-rota" element={<PermissionGate anyOf={["rota.read", "rota.manage"]}><ReceptionRota /></PermissionGate>} />
+        <Route path="assurance" element={<PermissionGate anyOf={["assurance.read", "assurance.manage", "assurance.lead"]}><Assurance /></PermissionGate>} />
         <Route path="it-equipment" element={<PermissionGate anyOf={["itAssets.read", "itAssets.manage"]}><ITEquipment /></PermissionGate>} />
         <Route path="my-laptop" element={<MyLaptop />} />
         <Route path="add-document" element={<PermissionGate capability="documents.intake"><AddDocument /></PermissionGate>} />
