@@ -278,9 +278,32 @@ function findIdentifiers(input, { allow = [], ignoreNames = false } = {}) {
 var ORDER = ["name", "nhsNumber", "phone", "email", "postcode", "address"];
 var sorted = (found) => found.map((f, i) => ({ f, i })).sort((x, y) => ORDER.indexOf(x.f.kind) - ORDER.indexOf(y.f.kind) || x.i - y.i).map(({ f }) => f);
 function redactText(input, problems = []) {
-  let text = String(input ?? "");
-  for (const p of problems) text = text.split(p.text).join("[removed]");
-  return text;
+  const text = String(input ?? "");
+  const spans = [];
+  for (const p of problems) {
+    if (!p.text) continue;
+    for (let at = text.indexOf(p.text); at !== -1; at = text.indexOf(p.text, at + 1)) spans.push([at, at + p.text.length]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  let out = "";
+  let done = 0;
+  let open = null;
+  const close = () => {
+    if (open) {
+      out += text.slice(done, open[0]) + "[removed]";
+      done = open[1];
+    }
+  };
+  for (const span of spans) {
+    if (open && span[0] < open[1]) {
+      open[1] = Math.max(open[1], span[1]);
+      continue;
+    }
+    close();
+    open = [...span];
+  }
+  close();
+  return out + text.slice(done);
 }
 function checkText(input, options = {}) {
   const problems = findIdentifiers(input, options);

@@ -13,6 +13,7 @@ const { clinFlowEnabledFor, documentsEnabledFor, statementsEnabledFor, statement
 const statements = require("./services/statementService");
 const proofreading = require("./services/proofreadService");
 const documentIntake = require("./services/documentIntakeService");
+const actionPlans = require("./services/actionPlanService");
 const { raiseComplianceAlert } = require("./services/complianceAlertService");
 const sensorService = require("./services/sensorService");
 const { sendPushForNotification, sendTestAlert } = require("./services/pushService");
@@ -37,7 +38,7 @@ const { sendKitNotification, replaceKitItemBatch } = require("./services/kitChec
 const { recordUsage } = require("./services/usageService");
 const { routeQuestion, countRequest } = require("./services/orbRouterService");
 const { phraseAnswer } = require("./services/orbPhraseService");
-const { reviewSummary } = require("./services/rotaReviewService");
+const { reviewSummary, staffWords } = require("./services/rotaReviewService");
 const { rotaRequest } = require("./services/rotaRequestService");
 const { runRetention } = require("./services/retentionService");
 const { sendTeamMessage, findColleagues } = require("./services/teamMessageService");
@@ -138,6 +139,11 @@ async function requireDocumentIntake(request, kind = "auto") {
   const profile = snapshot.data() || {};
   if (profile.role !== "System Admin") {
     const capabilities = await getEffectiveCapabilities(db, profile.role, profile);
+    // an action plan goes into the audit and assurance calendar: only whoever manages that calendar may have one read
+    if (kind === "actionplan") {
+      if (!hasCapability(capabilities, "assurance.manage")) throw new HttpsError("permission-denied", "Only whoever manages the audit and assurance calendar can read a document into it.");
+      return profile;
+    }
     // documents.intake reads any kind; whoever can change stock (inventory.write) may read a delivery note and nothing else (see intakeAccess)
     const access = documentIntake.intakeAccess({ kind, hasIntake: hasCapability(capabilities, "documents.intake"), hasStockWrite: hasCapability(capabilities, "inventory.write") });
     if (!access.allowed) throw new HttpsError("permission-denied", access.message);
@@ -160,7 +166,7 @@ exports.readDocumentForRegister = onCall(
   },
   async (request) => {
     const wanted = String(request.data?.kind || "auto");
-    if (!["auto", "certificate", "coshh", "delivery"].includes(wanted)) throw new HttpsError("invalid-argument", "Unknown kind of document.");
+    if (!["auto", "certificate", "coshh", "delivery", "actionplan"].includes(wanted)) throw new HttpsError("invalid-argument", "Unknown kind of document.");
     await requireDocumentIntake(request, wanted);
     let upload;
     try { upload = documentIntake.decodeUpload(request.data || {}); } catch (problem) { throw new HttpsError("invalid-argument", problem.message); }
@@ -190,13 +196,23 @@ exports.readDocumentForRegister = onCall(
         endpoint: AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT.value(),
         key: AZURE_DOCUMENT_INTELLIGENCE_KEY.value(),
         base64Source: upload.base64,
-        pages: upload.canLimitPages ? "1-6" : undefined,
+        pages: upload.canLimitPages ? (wanted === "actionplan" ? "1-20" : "1-6") : undefined,
       });
       const ocrText = String(analysed?.analyzeResult?.content || "");
       const pageCount = (analysed?.analyzeResult?.pages || []).length;
       if (ocrText.replace(/\s+/g, "").length < 40) {
         await eventRef.set({ status: "unreadable", pageCount, completedAt: FieldValue.serverTimestamp() }, { merge: true });
         throw new HttpsError("failed-precondition", "I could not read any text from that. Try a clearer photo or the PDF itself.");
+      }
+      if (wanted === "actionplan") {
+        const existing = (await db.collection("assurance_items").get()).docs.map((d) => ({ id: d.id, ...d.data() })).filter((i) => i.active !== false);
+        const guarded = actionPlans.withoutPeople(ocrText, staffWords(await listStaffDirectory({ db })));
+        const plan = await actionPlans.extractActionPlan({
+          endpoint: AZURE_OPENAI_ENDPOINT.value(), key: AZURE_OPENAI_KEY.value(), deployment: AZURE_OPENAI_DEPLOYMENT.value(), ocrText: guarded.text, existing,
+        });
+        if (guarded.removed) plan.warnings.push(`${guarded.removed} detail${guarded.removed === 1 ? "" : "s"} that could identify someone (a name, number or address) ${guarded.removed === 1 ? "was" : "were"} blanked before it was read.`);
+        await eventRef.set({ status: "succeeded", kind: "actionplan", pageCount, completedAt: FieldValue.serverTimestamp() }, { merge: true });
+        return { ok: true, analysisId: eventRef.id, kind: "actionplan", fileName: upload.fileName, pageCount, ...plan };
       }
       const result = await documentIntake.extractDocumentFields({
         endpoint: AZURE_OPENAI_ENDPOINT.value(),
@@ -638,6 +654,8 @@ exports.listStaffDirectory = onCall({ region: "europe-west2" }, async (request) 
       || hasCapability(capabilities, "timesheets.manage") // linking timesheet staff to accounts and choosing line managers
       || hasCapability(capabilities, "itAssets.manage") // choosing who a laptop is assigned or lent to
       || hasCapability(capabilities, "rota.manage") // choosing the reception team for the rota
+      || hasCapability(capabilities, "assurance.manage") // naming owners and deputies on the audit and assurance calendar
+      || hasCapability(capabilities, "assurance.lead") // so a colleague's name in a review note is not taken for a patient's
       || hasCapability(capabilities, "audit.read"); // "Who's in today?" in Ask Primovex lists everyone with an account, with their last sign-in
     if (!allowed) throw new HttpsError("permission-denied", "You need SAR, concerns, fridge, admin or stock-verification access to list staff.");
   }

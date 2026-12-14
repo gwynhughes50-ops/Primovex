@@ -67,14 +67,14 @@ async function apply(item, { patch, event }, actor) {
   recordAudit(assuranceEvent(event.type, { itemId: item.id, title: item.title, summary: event.text }));
 }
 
-export const recordReview = ({ item, reviewedOn, figure, note, evidenceWhere, actor }) => apply(item, buildReview({ item, reviewedOn, figure, note, evidenceWhere, today: dayKey(), actor: who(actor) }), actor);
-export const editItem = ({ item, changes, actor }) => apply(item, buildEditItem({ item, changes, today: dayKey(), actor: who(actor) }), actor);
+export const recordReview = ({ item, reviewedOn, figure, note, evidenceWhere, actor, names }) => apply(item, buildReview({ item, reviewedOn, figure, note, evidenceWhere, today: dayKey(), actor: who(actor), names }), actor);
+export const editItem = ({ item, changes, actor, names }) => apply(item, buildEditItem({ item, changes, today: dayKey(), actor: who(actor), names }), actor);
 export const retireItem = ({ item, actor }) => apply(item, buildRetire({ item, today: dayKey(), actor: who(actor) }), actor);
 
 // One item or several (the Health Board's list in one go). Each input carries its own owner and deputy.
-export async function addItems(inputs, actor) {
+export async function addItems(inputs, actor, { names = [] } = {}) {
   const me = who(actor);
-  const made = inputs.map((input) => buildNewItem(input, { today: dayKey(), actor: me }));
+  const made = inputs.map((input) => buildNewItem(input, { today: dayKey(), actor: me, names }));
   if (isSafeSyntheticMode()) {
     const d = readDemo();
     for (const { item, event } of made) { const id = demoId(); d.items.push({ ...item, id }); d.events.push({ ...event, id: demoId(), itemId: id, createdMs: Date.now() }); }

@@ -9,7 +9,7 @@ export function assuranceReportHtml(items, { today = dayKey(), preparedBy = "" }
   const rows = reportRows(items, today);
   const s = summarise(items, today);
   const body = rows.map((r) => `<tr class="${r.state}">
-<td><b>${esc(r.title)}</b>${r.indicator ? ` <span class="code">${esc(r.indicator)}</span>` : ""}<div class="small">${esc(r.area)}</div></td>
+<td><b>${esc(r.title)}</b>${r.indicator ? ` <span class="code">${esc(r.indicator)}</span>` : ""}<div class="small">${esc(r.area)}${r.requiredBy ? ` · Health Board deadline ${esc(r.requiredBy)}` : ""}</div>${r.criteria.length ? `<ul class="small">${r.criteria.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}</td>
 <td>${esc(r.owner)}${r.deputy ? `<div class="small">Deputy: ${esc(r.deputy)}</div>` : ""}<div class="small">${esc(r.frequency)}</div></td>
 <td>${esc(r.baseline) || "-"}</td><td>${esc(r.latest) || "-"}${r.trend !== "none" ? `<div class="small">${esc(TREND_WORDS[r.trend])}</div>` : ""}</td>
 <td>${esc(r.lastReviewed)}</td><td>${esc(r.nextDue)}</td><td>${esc(STATE_WORDS[r.state])}</td>
@@ -20,7 +20,7 @@ body { font: 10pt/1.35 Arial, Helvetica, sans-serif; color: #111; margin: 0; }
 h1 { font-size: 16pt; margin: 0 0 2px; } .meta { color: #444; margin-bottom: 8px; }
 .counts { margin: 8px 0 10px; } .counts span { display: inline-block; margin-right: 14px; font-weight: bold; }
 table { width: 100%; border-collapse: collapse; } th, td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; } th { background: #eee; }
-.small { font-size: 8.5pt; color: #444; } .code { font-size: 8.5pt; border: 1px solid #666; border-radius: 3px; padding: 0 3px; }
+.small { font-size: 8.5pt; color: #444; } ul.small { margin: 3px 0 0; padding-left: 14px; } .code { font-size: 8.5pt; border: 1px solid #666; border-radius: 3px; padding: 0 3px; }
 tr.overdue td:nth-child(7), tr.unassigned td:nth-child(7) { color: #a00; font-weight: bold; } tr { page-break-inside: avoid; }
 .foot { margin-top: 10px; font-size: 8.5pt; color: #444; }
 </style></head><body>

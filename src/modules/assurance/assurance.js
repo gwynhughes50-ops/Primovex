@@ -45,11 +45,11 @@ export function addMonths(key, months) {
   return target.toISOString().slice(0, 10);
 }
 
-// a note or a place the evidence is kept: short, and never something that looks like a patient
-function clean(value, max, what) {
+// a note or a place the evidence is kept: short, and never something that looks like a patient. `names` are the practice's own staff, who may of course be named.
+function clean(value, max, what, names = []) {
   const s = text(value, max);
   if (!s) return "";
-  const guard = checkText(s);
+  const guard = checkText(s, { allow: names });
   if (!guard.ok) throw new Error(`${what} looks as if it has a patient's details in it. Only totals belong here, never a name, NHS number, EMIS number, phone number or address.`);
   return s;
 }
@@ -65,9 +65,19 @@ export const figureText = (item, figure) => (figure == null ? "None yet" : `${fi
 const members = (owner, deputy) => [...new Set([owner?.uid, deputy?.uid].filter(Boolean))];
 const line = (item, type, summary, today, actor, detail = {}) => ({ itemId: item.id || "", itemTitle: item.title || "", type, text: summary, onDay: today, ...by(actor), memberUids: item.memberUids || [], detail });
 
+// What is asked of the practice for an item (the criteria): one requirement a line, from the Health Board's document or typed by hand.
+export const MAX_CRITERIA = 25;
+export function criteriaLines(value) {
+  const lines = Array.isArray(value) ? value : String(value ?? "").split(/\r?\n/);
+  return lines.map((l) => text(String(l).replace(/^\s*(?:[-*•▪]|\d{1,2}[.)])\s+/, ""), 300)).filter(Boolean).slice(0, MAX_CRITERIA);
+}
+const cleanCriteria = (value, names) => criteriaLines(value).map((l) => clean(l, 300, `The requirement "${l.slice(0, 40)}"`, names));
+// the name of the document it came from, kept only if it does not itself look as if it names a patient
+const sourceOf = (value, names) => { const s = text(value, 120); if (!s) return ""; return checkText(s.replace(/[_.-]+/g, " "), { allow: names }).ok ? s : "an uploaded document"; };
+
 // ---- making and changing an item ----
 // input: { templateKey?, title, indicator, area, frequency, unit, direction, owner: { uid, name }, deputy, firstDueOn, evidenceWhere }
-export function buildNewItem(input = {}, { today = dayKey(), actor = {} } = {}) {
+export function buildNewItem(input = {}, { today = dayKey(), actor = {}, names = [] } = {}) {
   const template = templateOf(input.templateKey);
   const base = { ...(template || {}), ...input };
   const title = text(base.title, 120);
@@ -82,14 +92,15 @@ export function buildNewItem(input = {}, { today = dayKey(), actor = {} } = {}) 
     templateKey: template?.key || "", title, indicator: text(base.indicator, 20), area: AREAS.includes(base.area) ? base.area : "Other",
     frequency, unit, direction: has(DIRECTION, base.direction) ? base.direction : "lower", about: text(base.about, 300),
     ownerUid: owner?.uid || "", ownerName: owner?.name || "", deputyUid: deputy?.uid || "", deputyName: deputy?.name || "", memberUids: members(owner, deputy),
-    evidenceWhere: clean(input.evidenceWhere, 200, "Where the evidence is kept"),
+    evidenceWhere: clean(input.evidenceWhere, 200, "Where the evidence is kept", names),
+    criteria: cleanCriteria(input.criteria, names), requiredBy: isDay(input.requiredBy) ? input.requiredBy : "", sourceName: sourceOf(input.sourceName, names),
     baselineFigure: null, baselineOn: "", lastFigure: null, lastReviewedOn: "", lastNote: "", nextDueOn: firstDueOn, reviews: 0, active: true,
   };
   return { item, event: line({ title, memberUids: item.memberUids }, "added", `${title} added to the calendar${owner ? `, owned by ${owner.name}` : ""}`, today, actor) };
 }
 
 // changes: any of { title, indicator, area, frequency, unit, direction, owner, deputy, nextDueOn, evidenceWhere }; owner/deputy are { uid, name } or null to clear
-export function buildEditItem({ item, changes = {}, today = dayKey(), actor = {} } = {}) {
+export function buildEditItem({ item, changes = {}, today = dayKey(), actor = {}, names = [] } = {}) {
   const patch = {}; const said = [];
   const set = (field, value, label) => { if (value !== item[field]) { patch[field] = value; said.push(label); } };
   if (has(changes, "title")) { const v = text(changes.title, 120); if (!v) throw new Error("Give the item a name."); set("title", v, "name"); }
@@ -98,7 +109,10 @@ export function buildEditItem({ item, changes = {}, today = dayKey(), actor = {}
   if (has(changes, "frequency")) { if (!has(FREQUENCY, changes.frequency)) throw new Error("Choose how often it is reviewed."); set("frequency", changes.frequency, "how often"); }
   if (has(changes, "unit")) { if (!has(UNIT_NAMES, changes.unit)) throw new Error("Choose what the figure counts."); set("unit", changes.unit, "figure"); }
   if (has(changes, "direction")) { if (!has(DIRECTION, changes.direction)) throw new Error("Choose which way is better."); set("direction", changes.direction, "which way is better"); }
-  if (has(changes, "evidenceWhere")) set("evidenceWhere", clean(changes.evidenceWhere, 200, "Where the evidence is kept"), "where the evidence is kept");
+  if (has(changes, "evidenceWhere")) set("evidenceWhere", clean(changes.evidenceWhere, 200, "Where the evidence is kept", names), "where the evidence is kept");
+  if (has(changes, "criteria")) { const v = cleanCriteria(changes.criteria, names); if (JSON.stringify(v) !== JSON.stringify(item.criteria || [])) { patch.criteria = v; said.push("what is asked"); } }
+  if (has(changes, "requiredBy")) { const v = isDay(changes.requiredBy) ? changes.requiredBy : ""; if (v !== (item.requiredBy || "")) { patch.requiredBy = v; said.push("Health Board deadline"); } }
+  if (has(changes, "sourceName") && Object.keys(patch).length) patch.sourceName = sourceOf(changes.sourceName, names);
   if (has(changes, "nextDueOn")) { if (!isDay(changes.nextDueOn)) throw new Error("Choose the date it is next due."); set("nextDueOn", changes.nextDueOn, "next due date"); }
   const owner = has(changes, "owner") ? person(changes.owner) : { uid: item.ownerUid, name: item.ownerName };
   const deputy = has(changes, "deputy") ? person(changes.deputy) : { uid: item.deputyUid, name: item.deputyName };
@@ -108,19 +122,21 @@ export function buildEditItem({ item, changes = {}, today = dayKey(), actor = {}
   if (!Object.keys(patch).length) throw new Error("Nothing was changed.");
   if (has(patch, "ownerUid") || has(patch, "deputyUid")) patch.memberUids = members(owner?.uid ? owner : null, deputy?.uid ? deputy : null);
   const label = [...new Set(said)].join(", ");
-  return { patch, event: line({ ...item, memberUids: patch.memberUids || item.memberUids }, "edited", `${item.title}: ${label} changed`, today, actor) };
+  // what was asked before is kept in the history, so a later document never loses it
+  const detail = patch.criteria ? { previousCriteria: item.criteria || [], ...(patch.sourceName ? { from: patch.sourceName } : {}) } : {};
+  return { patch, event: line({ ...item, memberUids: patch.memberUids || item.memberUids }, "edited", `${item.title}: ${label} changed${patch.sourceName ? ` (from ${patch.sourceName})` : ""}`, today, actor, detail) };
 }
 
 // A review was done: the figure then, where the evidence is, and a line. The next one falls due a month, quarter or year after the day it was done. The first figure becomes the baseline.
-export function buildReview({ item, reviewedOn, figure, note, evidenceWhere, today = dayKey(), actor = {} } = {}) {
+export function buildReview({ item, reviewedOn, figure, note, evidenceWhere, today = dayKey(), actor = {}, names = [] } = {}) {
   const on = isDay(reviewedOn) ? reviewedOn : today;
   if (daysBetween(today, on) > 0) throw new Error("A review cannot be dated in the future.");
   const value = figureOf(figure, item.unit);
   if (item.unit !== "none" && value == null) throw new Error(`Enter the figure from this review (${UNIT_NAMES[item.unit].toLowerCase()}).`);
   const patch = {
-    lastReviewedOn: on, lastFigure: value, lastNote: clean(note, 400, "The note"), nextDueOn: addMonths(on, FREQUENCY[item.frequency]?.months || 3), reviews: Number(item.reviews || 0) + 1,
+    lastReviewedOn: on, lastFigure: value, lastNote: clean(note, 400, "The note", names), nextDueOn: addMonths(on, FREQUENCY[item.frequency]?.months || 3), reviews: Number(item.reviews || 0) + 1,
   };
-  if (text(evidenceWhere, 200)) patch.evidenceWhere = clean(evidenceWhere, 200, "Where the evidence is kept");
+  if (text(evidenceWhere, 200)) patch.evidenceWhere = clean(evidenceWhere, 200, "Where the evidence is kept", names);
   if (value != null && item.baselineFigure == null) { patch.baselineFigure = value; patch.baselineOn = on; }
   const first = value != null && item.baselineFigure == null;
   const words = `${item.title}: reviewed ${ukDay(on)}${value != null ? `, ${figureText(item, value)}` : ""}${first ? " (the baseline)" : ""}`;
@@ -171,7 +187,7 @@ export function reportRows(items, today = dayKey()) {
   return sortItems(items.filter((i) => i.active !== false), today).map((i) => ({
     title: i.title, indicator: i.indicator, area: i.area, owner: i.ownerName || "Not assigned", deputy: i.deputyName || "", frequency: FREQUENCY[i.frequency]?.label || "",
     baseline: i.baselineFigure == null ? "" : figureText(i, i.baselineFigure), latest: i.lastFigure == null ? "" : figureText(i, i.lastFigure), lastReviewed: i.lastReviewedOn ? ukDay(i.lastReviewedOn) : "Not yet",
-    nextDue: i.nextDueOn ? ukDay(i.nextDueOn) : "", state: dueState(i, today).state, trend: trend(i), note: i.lastNote || "", evidenceWhere: i.evidenceWhere || "",
+    nextDue: i.nextDueOn ? ukDay(i.nextDueOn) : "", criteria: i.criteria || [], requiredBy: i.requiredBy ? ukDay(i.requiredBy) : "", state: dueState(i, today).state, trend: trend(i), note: i.lastNote || "", evidenceWhere: i.evidenceWhere || "",
   }));
 }
 // what is kept to show the report was made: how many items and how they stood, never the rows

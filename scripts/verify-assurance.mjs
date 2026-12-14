@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import {
   TEMPLATES, addMonths, buildEditItem, buildNewItem, buildReportRecord, buildReview, buildRetire, dueState, filterItems, figureText, mineOf, quarterOf, reportRows, sortItems, summarise, trend,
 } from "../src/modules/assurance/assurance.js";
+import { applyPlan, mergeCriteria, reviewRows, sampleActionPlan } from "../src/modules/assurance/actionPlan.js";
+import { criteriaLines } from "../src/modules/assurance/assurance.js";
 import { assuranceReportHtml } from "../src/modules/assurance/assuranceReport.js";
 
 let n = 0;
@@ -136,6 +138,46 @@ t("the printed report shows every item, escapes what was typed, and holds no pat
   assert.match(html, /Audit and assurance report: Q4 2026/); assert.match(html, /Asthma and beta-blockers/); assert.match(html, /Cervical screening uptake/); assert.match(html, /No owner|Not assigned/);
   assert.ok(!html.includes("<b>x</b>"), "typed text is escaped"); assert.match(html, /Jac &lt;b&gt;x&lt;\/b&gt;/); assert.match(html, /holds no patient information/);
   assert.match(assuranceReportHtml([], { today: TODAY }), /Nothing is on the calendar yet/);
+});
+
+t("criteria are one requirement a line, typed or read, and a change keeps what was asked before in the history", () => {
+  assert.deepEqual(criteriaLines("- Review each patient\n\n2) Update the coding \n\u2022 Produce a list\n14 to 45 year olds"), ["Review each patient", "Update the coding", "Produce a list", "14 to 45 year olds"]);
+  const { item } = buildNewItem({ templateKey: "ps07", criteria: "Review each patient", requiredBy: "2027-01-14", sourceName: "Desktop Review Action Plan W91003.docx" }, { today: TODAY });
+  assert.deepEqual(item.criteria, ["Review each patient"]); assert.equal(item.requiredBy, "2027-01-14"); assert.equal(item.sourceName, "Desktop Review Action Plan W91003.docx");
+  const edit = buildEditItem({ item, changes: { criteria: "Review each patient\nAdd missing codes" }, today: TODAY, actor });
+  assert.deepEqual(edit.patch.criteria, ["Review each patient", "Add missing codes"]); assert.deepEqual(edit.event.detail.previousCriteria, ["Review each patient"]);
+  assert.match(edit.event.text, /what is asked changed/);
+  assert.throws(() => buildEditItem({ item, changes: { criteria: "Review each patient" } }), /Nothing was changed/);
+  assert.throws(() => buildEditItem({ item, changes: { criteria: "Ring Mrs Jane Smith" } }), /patient's details/);
+});
+
+t("a colleague may be named in a note or a requirement; a patient still may not", () => {
+  const { item } = buildNewItem({ templateKey: "cervical", owner: jac }, { today: TODAY });
+  const names = ["Alice Morgan", "Jacqueline Price"];
+  assert.equal(buildReview({ item, figure: 60, note: "I asked Alice Morgan to send the invitations", today: TODAY, names }).patch.lastNote, "I asked Alice Morgan to send the invitations");
+  assert.throws(() => buildReview({ item, figure: 60, note: "Mrs Jane Smith declined", today: TODAY, names }), /patient's details/);
+});
+
+t("what was read updates an item already on the calendar, adds what is new, and leaves out what is unticked", () => {
+  const onCalendar = [{ ...buildNewItem({ templateKey: "ps07", criteria: ["Old requirement"] }, { today: TODAY }).item, id: "i1" }];
+  const result = { returnBy: "2027-01-14", items: [
+    { match: "template:ps07", title: "HRT", criteria: [{ text: "Add missing codes" }, { text: "Old requirement" }] },
+    { match: "item:i1", title: "HRT again", criteria: [{ text: "x" }] },
+    { match: "template:ps13", title: "Valproate", criteria: [{ text: "Annual form" }] },
+    { match: "", title: "Asthma action plans", area: "Clinical governance", unit: "percent", direction: "higher", criteria: [{ text: "Show the numbers" }] },
+  ] };
+  const rows = reviewRows(result, onCalendar);
+  assert.equal(rows[0].itemId, "i1", "a list entry already added is updated, not added twice"); assert.equal(rows[1].itemId, "i1"); assert.equal(rows[2].templateKey, "ps13"); assert.equal(rows[3].itemId, "");
+  assert.equal(rows[0].requiredBy, "2027-01-14");
+  rows[1].include = false; rows[0].mode = "add";
+  const { adds, edits } = applyPlan(rows, onCalendar, { sourceName: "plan.docx", today: TODAY });
+  assert.equal(edits.length, 1); assert.deepEqual(edits[0].changes.criteria, ["Old requirement", "Add missing codes"]); assert.equal(edits[0].changes.requiredBy, "2027-01-14"); assert.equal(edits[0].changes.sourceName, "plan.docx");
+  assert.deepEqual(adds.map((a) => a.templateKey), ["ps13", ""]); assert.equal(adds[0].firstDueOn, "2027-01-14", "first review by the Health Board's date");
+  for (const add of adds) buildNewItem(add, { today: TODAY });
+  rows[0].mode = "replace"; assert.deepEqual(applyPlan(rows, onCalendar, { today: TODAY }).edits[0].changes.criteria, ["Add missing codes", "Old requirement"]);
+  assert.deepEqual(mergeCriteria(["A thing."], ["a thing", "Another"]), ["A thing.", "Another"]);
+  assert.equal(reviewRows(sampleActionPlan(), []).length, 2);
+  assert.equal(reviewRows(result, [...onCalendar, { id: "i9", title: "Asthma Action Plans" }])[3].itemId, "i9", "the same name is the same item");
 });
 
 console.log(`\n${n} passed`);

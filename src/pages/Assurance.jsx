@@ -8,30 +8,19 @@ import {
 } from "@/modules/assurance/assurance";
 import { addItems, editItem, recordReport, recordReview, retireItem, subscribeEvents, subscribeItems, subscribeReports } from "@/modules/assurance/assuranceService";
 import { printAssuranceReport } from "@/modules/assurance/assuranceReport";
+import ReadDocumentPanel from "@/modules/assurance/ReadDocumentPanel";
+import { BUTTON, FIELD, Label, PRIMARY, PersonSelect } from "@/modules/assurance/assuranceUi";
 
 // Audit and assurance (Operations > Audit and assurance): what the Health Board's desktop review and the practice's own governance expect to be kept under watch, each with a named owner and deputy,
 // how often it is looked at, a baseline, the latest figure and when it is next due. The Practice Manager sets it up and makes the quarterly report for the partners; the owner or deputy of an item
 // records each review on it. Only totals are kept here, never a patient: the patient searches stay in EMIS.
-const FIELD = "w-full rounded-lg border border-[var(--medtrak-border)] bg-transparent px-2 py-2 text-sm text-[var(--medtrak-text)] [&>option]:text-slate-900";
-const BUTTON = "min-h-10 rounded-xl border border-[var(--medtrak-border)] px-3 text-sm font-semibold hover:bg-[var(--medtrak-bg)] disabled:opacity-40";
-const PRIMARY = "min-h-10 rounded-xl bg-[var(--medtrak-accent)] px-4 text-sm font-bold text-white disabled:opacity-40";
 const TONE = {
   overdue: "border-rose-400/50 bg-rose-500/10 text-rose-700", unassigned: "border-rose-400/50 bg-rose-500/10 text-rose-700", soon: "border-amber-400/50 bg-amber-500/10 text-amber-700",
   ok: "border-emerald-400/50 bg-emerald-500/10 text-emerald-700", better: "border-emerald-400/50 bg-emerald-500/10 text-emerald-700", worse: "border-rose-400/50 bg-rose-500/10 text-rose-700",
 };
 const DEMO_STAFF = [{ uid: "demo-gp", displayName: "Dr Practice" }, { uid: "demo-nurse", displayName: "Nurse Practice" }, { uid: "demo-pharmacist", displayName: "Pharmacist Practice" }, { uid: "demo-admin", displayName: "Admin Practice" }];
 
-const Label = ({ text, children }) => <label className="block text-xs font-bold">{text}<div className="mt-1 font-normal">{children}</div></label>;
 const Chip = ({ tone = "", children }) => <span className={`rounded-full border px-2 py-0.5 text-xs ${TONE[tone] || "border-[var(--medtrak-border)]"}`}>{children}</span>;
-
-function PersonSelect({ staff, value, onChange, none = "Not set" }) {
-  return (
-    <select className={FIELD} value={value || ""} onChange={(e) => { const p = staff.find((s) => s.uid === e.target.value); onChange(p ? { uid: p.uid, name: p.displayName } : null); }}>
-      <option value="">{none}</option>
-      {staff.map((s) => <option key={s.uid} value={s.uid}>{s.displayName}</option>)}
-    </select>
-  );
-}
 
 function dueWords(item, today) {
   const { state, days } = dueState(item, today);
@@ -57,7 +46,7 @@ function History({ item, who }) {
   );
 }
 
-function ReviewForm({ item, actor, onDone }) {
+function ReviewForm({ item, actor, names, onDone }) {
   const [on, setOn] = useState(dayKey());
   const [figure, setFigure] = useState("");
   const [note, setNote] = useState("");
@@ -66,7 +55,7 @@ function ReviewForm({ item, actor, onDone }) {
   const [problem, setProblem] = useState("");
   async function save() {
     setBusy(true); setProblem("");
-    try { await recordReview({ item, reviewedOn: on, figure, note, evidenceWhere: where, actor }); onDone(`Review recorded for ${item.title}.`); } catch (e) { setProblem(e?.message || "That could not be saved."); } finally { setBusy(false); }
+    try { await recordReview({ item, reviewedOn: on, figure, note, evidenceWhere: where, actor, names }); onDone(`Review recorded for ${item.title}.`); } catch (e) { setProblem(e?.message || "That could not be saved."); } finally { setBusy(false); }
   }
   return (
     <div className="mt-3 space-y-2 rounded-xl border border-[var(--medtrak-border)] p-3">
@@ -83,8 +72,8 @@ function ReviewForm({ item, actor, onDone }) {
   );
 }
 
-function EditForm({ item, staff, actor, onDone }) {
-  const [f, setF] = useState({ title: item.title, area: item.area, frequency: item.frequency, nextDueOn: item.nextDueOn || "", evidenceWhere: item.evidenceWhere || "" });
+function EditForm({ item, staff, actor, names, onDone }) {
+  const [f, setF] = useState({ title: item.title, area: item.area, frequency: item.frequency, nextDueOn: item.nextDueOn || "", evidenceWhere: item.evidenceWhere || "", indicator: item.indicator || "", requiredBy: item.requiredBy || "", criteria: (item.criteria || []).join("\n") });
   const [owner, setOwner] = useState(item.ownerUid ? { uid: item.ownerUid, name: item.ownerName } : null);
   const [deputy, setDeputy] = useState(item.deputyUid ? { uid: item.deputyUid, name: item.deputyName } : null);
   const [problem, setProblem] = useState("");
@@ -93,7 +82,7 @@ function EditForm({ item, staff, actor, onDone }) {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   async function save() {
     setBusy(true); setProblem("");
-    try { await editItem({ item, changes: { ...f, owner, deputy }, actor }); onDone(`${item.title} updated.`); } catch (e) { setProblem(e?.message || "That could not be saved."); } finally { setBusy(false); }
+    try { await editItem({ item, changes: { ...f, owner, deputy }, actor, names }); onDone(`${item.title} updated.`); } catch (e) { setProblem(e?.message || "That could not be saved."); } finally { setBusy(false); }
   }
   async function retire() {
     setBusy(true);
@@ -109,6 +98,11 @@ function EditForm({ item, staff, actor, onDone }) {
         <Label text="How often"><select className={FIELD} value={f.frequency} onChange={set("frequency")}>{Object.entries(FREQUENCY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></Label>
         <Label text="Next review due"><input type="date" className={FIELD} value={f.nextDueOn} onChange={set("nextDueOn")} /></Label>
       </div>
+      <Label text="What is asked (one requirement on each line)"><textarea rows={6} className={FIELD} value={f.criteria} onChange={set("criteria")} spellCheck lang="en-GB" /></Label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Label text="Health Board indicator code (if it has one)"><input className={FIELD} value={f.indicator} maxLength={20} onChange={set("indicator")} /></Label>
+        <Label text="Health Board deadline"><input type="date" className={FIELD} value={f.requiredBy} onChange={set("requiredBy")} /></Label>
+      </div>
       <Label text="Where is the evidence kept?"><input className={FIELD} value={f.evidenceWhere} maxLength={200} onChange={set("evidenceWhere")} /></Label>
       {problem && <p className="text-sm text-rose-600" role="alert">{problem}</p>}
       <div className="flex flex-wrap gap-2">
@@ -120,7 +114,7 @@ function EditForm({ item, staff, actor, onDone }) {
   );
 }
 
-function ItemCard({ item, today, who, staff, actor, canManage, onNotice }) {
+function ItemCard({ item, today, who, staff, actor, names, canManage, onNotice }) {
   const [panel, setPanel] = useState(""); // "" | "review" | "edit" | "history"
   const state = dueState(item, today);
   const direction = trend(item);
@@ -138,6 +132,13 @@ function ItemCard({ item, today, who, staff, actor, canManage, onNotice }) {
         </div>
       </div>
       {item.about && <p className="mt-1 text-sm">{item.about}</p>}
+      {(item.criteria || []).length > 0 && (
+        <details className="mt-1 text-sm" open={item.criteria.length <= 3}>
+          <summary className="cursor-pointer font-bold">What is asked ({item.criteria.length})</summary>
+          <ul className="mt-1 list-disc pl-5">{item.criteria.map((c) => <li key={c}>{c}</li>)}</ul>
+        </details>
+      )}
+      {(item.requiredBy || item.sourceName) && <p className="mt-1 text-xs text-[var(--medtrak-muted)]">{item.requiredBy ? `Health Board deadline ${ukDay(item.requiredBy)}` : ""}{item.requiredBy && item.sourceName ? " · " : ""}{item.sourceName ? `from ${item.sourceName}` : ""}</p>}
       <p className="mt-1 text-sm"><b>Owner:</b> {item.ownerName || "not assigned"}{item.deputyName ? <> · <b>Deputy:</b> {item.deputyName}</> : null}</p>
       <p className="text-sm">
         {item.unit !== "none" && <><b>Baseline:</b> {item.baselineFigure == null ? "not yet" : `${figureText(item, item.baselineFigure)} (${ukDay(item.baselineOn)})`} · <b>Latest:</b> {item.lastFigure == null ? "not yet" : figureText(item, item.lastFigure)} · </>}
@@ -148,22 +149,23 @@ function ItemCard({ item, today, who, staff, actor, canManage, onNotice }) {
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" className={PRIMARY} onClick={() => setPanel(panel === "review" ? "" : "review")}>Record a review</button>
         <button type="button" className={BUTTON} onClick={() => setPanel(panel === "history" ? "" : "history")}>History</button>
-        {canManage && <button type="button" className={BUTTON} onClick={() => setPanel(panel === "edit" ? "" : "edit")}>Change owner, dates or how often</button>}
+        {canManage && <button type="button" className={BUTTON} onClick={() => setPanel(panel === "edit" ? "" : "edit")}>Change details</button>}
       </div>
-      {panel === "review" && <ReviewForm item={item} actor={actor} onDone={close} />}
-      {panel === "edit" && <EditForm item={item} staff={staff} actor={actor} onDone={close} />}
+      {panel === "review" && <ReviewForm item={item} actor={actor} names={names} onDone={close} />}
+      {panel === "edit" && <EditForm item={item} staff={staff} actor={actor} names={names} onDone={close} />}
       {panel === "history" && <History item={item} who={who} />}
     </li>
   );
 }
 
-function AddPanel({ items, staff, actor, onDone }) {
+function AddPanel({ items, staff, actor, names, onDone }) {
   const have = new Set(items.map((i) => i.templateKey).filter(Boolean));
   const left = TEMPLATES.filter((t) => !have.has(t.key));
   const [picked, setPicked] = useState({});
   const [firstDueOn, setFirstDueOn] = useState("");
   const [custom, setCustom] = useState({ title: "", area: "Clinical governance", frequency: "quarterly", unit: "patients", direction: "lower" });
   const [customOwner, setCustomOwner] = useState(null);
+  const [customCriteria, setCustomCriteria] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const row = (key) => picked[key] || { on: false, owner: null, deputy: null };
@@ -171,7 +173,7 @@ function AddPanel({ items, staff, actor, onDone }) {
   const chosen = left.filter((t) => row(t.key).on);
   async function run(inputs, message) {
     setBusy(true); setProblem("");
-    try { await addItems(inputs, actor); onDone(message); } catch (e) { setProblem(e?.message || "That could not be saved."); } finally { setBusy(false); }
+    try { await addItems(inputs, actor, { names }); onDone(message); } catch (e) { setProblem(e?.message || "That could not be saved."); } finally { setBusy(false); }
   }
   return (
     <div className="space-y-4 rounded-2xl border border-[var(--medtrak-border)] p-3">
@@ -213,7 +215,8 @@ function AddPanel({ items, staff, actor, onDone }) {
           <Label text="Which way is better"><select className={FIELD} value={custom.direction} onChange={(e) => setCustom({ ...custom, direction: e.target.value })}>{Object.entries(DIRECTION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Label>
           <Label text="Owner"><PersonSelect staff={staff} value={customOwner?.uid} onChange={setCustomOwner} none="No owner yet" /></Label>
         </div>
-        <button type="button" className={`${PRIMARY} mt-2`} disabled={busy || !custom.title.trim()} onClick={() => run([{ ...custom, owner: customOwner }], `${custom.title.trim()} added to the calendar.`)}>Add it</button>
+        <div className="mt-2"><Label text="What is asked (optional, one requirement on each line)"><textarea rows={4} className={FIELD} value={customCriteria} onChange={(e) => setCustomCriteria(e.target.value)} spellCheck lang="en-GB" /></Label></div>
+        <button type="button" className={`${PRIMARY} mt-2`} disabled={busy || !custom.title.trim()} onClick={() => run([{ ...custom, owner: customOwner, criteria: customCriteria }], `${custom.title.trim()} added to the calendar.`)}>Add it</button>
       </div>
       {problem && <p className="text-sm text-rose-600" role="alert">{problem}</p>}
       <button type="button" className={BUTTON} onClick={() => onDone("")}>Close</button>
@@ -225,6 +228,8 @@ export default function Assurance() {
   const { user, displayName, can } = useAuth();
   const canManage = can("assurance.manage");
   const canSeeAll = canManage || can("assurance.read");
+  // reading documents with the AI has its own practice switch (Module Access > Document reading), which also takes this permission away while it is off
+  const canRead = canManage && (isSafeSyntheticMode() || can("documents.intake"));
   const actor = useMemo(() => ({ uid: user?.uid || "", displayName: displayName || user?.email || "" }), [user, displayName]);
   const who = useMemo(() => ({ uid: user?.uid || "", all: canSeeAll }), [user, canSeeAll]);
   const [items, setItems] = useState([]);
@@ -233,6 +238,7 @@ export default function Assurance() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [adding, setAdding] = useState(false);
+  const [reading, setReading] = useState(false);
   const [filter, setFilter] = useState("");
   const [area, setArea] = useState("");
   const [mineOnly, setMineOnly] = useState(false);
@@ -240,11 +246,12 @@ export default function Assurance() {
 
   useEffect(() => subscribeItems({ uid: who.uid, all: who.all }, setItems, (e) => setError(e?.code || e?.message || "unknown")), [who.uid, who.all]);
   useEffect(() => (canSeeAll ? subscribeReports(setReports, () => setReports([])) : () => {}), [canSeeAll]);
+  // everyone on the page needs the staff list: to pick owners, and so that a colleague's name in a note is not taken for a patient's
   useEffect(() => {
-    if (!canManage) return;
     if (isSafeSyntheticMode()) { setStaff(DEMO_STAFF); return; }
     listStaffDirectory().then((rows) => setStaff(rows.map((r) => ({ uid: r.id, displayName: r.label })))).catch(() => setStaff([]));
-  }, [canManage]);
+  }, []);
+  const names = useMemo(() => [...staff.map((s) => s.displayName), actor.displayName].filter(Boolean), [staff, actor]);
 
   const counts = useMemo(() => summarise(items, today), [items, today]);
   const shown = useMemo(() => sortItems(filterItems(items, { state: filter, area, uid: mineOnly ? user?.uid : "" }, today), today), [items, filter, area, mineOnly, user, today]);
@@ -287,20 +294,23 @@ export default function Assurance() {
         {areas.length > 1 && <label className="text-xs font-bold">Area<select className={`${FIELD} mt-1 min-w-48`} value={area} onChange={(e) => setArea(e.target.value)}><option value="">All areas</option>{areas.map((a) => <option key={a}>{a}</option>)}</select></label>}
         {canSeeAll && <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Only mine</label>}
         <div className="flex-1" />
-        {canManage && <button type="button" className={BUTTON} onClick={() => setAdding(!adding)}>{adding ? "Close" : "Add to the calendar"}</button>}
+        {canRead && <button type="button" className={BUTTON} onClick={() => { setReading(!reading); setAdding(false); }}>{reading ? "Close" : "Read in a document or email"}</button>}
+        {canManage && <button type="button" className={BUTTON} onClick={() => { setAdding(!adding); setReading(false); }}>{adding ? "Close" : "Add by hand"}</button>}
         {canSeeAll && <button type="button" className={PRIMARY} disabled={!items.length} onClick={makeReport}><Printer className="mr-1 inline h-4 w-4" aria-hidden="true" />Quarterly report for the partners</button>}
       </div>
       {canSeeAll && <p className="text-xs text-slate-400">{lastReport ? `Last report: ${lastReport.quarter}, made ${ukDay(lastReport.onDay)} by ${lastReport.byName}.` : "No report has been made yet."}</p>}
 
-      {adding && canManage && <AddPanel items={items} staff={staff} actor={actor} onDone={(m) => { setAdding(false); if (m) setNotice(m); }} />}
+      {reading && canRead && <ReadDocumentPanel items={items} staff={staff} actor={actor} names={names} onDone={(m) => { setReading(false); if (m) setNotice(m); }} />}
+      {canManage && !canRead && <p className="text-xs text-slate-400">To read an action plan or email in with AI, switch on Document reading in Practice Admin &gt; Module Access.</p>}
+      {adding && canManage && <AddPanel items={items} staff={staff} actor={actor} names={names} onDone={(m) => { setAdding(false); if (m) setNotice(m); }} />}
 
       {shown.length === 0 ? (
         <p className="rounded-2xl border border-[var(--medtrak-border)] p-4 text-sm">{items.length === 0
-          ? (canManage ? "Nothing is on the calendar yet. Choose Add to the calendar, and start with the Health Board's list." : canSeeAll ? "Nothing is on the calendar yet." : "You are not the owner or deputy of anything on the calendar.")
+          ? (canManage ? "Nothing is on the calendar yet. Read in the action plan, or choose Add by hand and start with the Health Board's list." : canSeeAll ? "Nothing is on the calendar yet." : "You are not the owner or deputy of anything on the calendar.")
           : "Nothing matches that."}</p>
       ) : (
         <ul className="space-y-3">
-          {shown.map((item) => <ItemCard key={item.id} item={item} today={today} who={who} staff={staff} actor={actor} canManage={canManage} onNotice={setNotice} />)}
+          {shown.map((item) => <ItemCard key={item.id} item={item} today={today} who={who} staff={staff} actor={actor} names={names} canManage={canManage} onNotice={setNotice} />)}
         </ul>
       )}
     </div>
