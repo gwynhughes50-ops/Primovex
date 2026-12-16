@@ -84,22 +84,22 @@ export default function ScanCamera({ count, onAdd, onDone }) {
   );
 
   return (
-    <div className="fixed inset-0 z-[200] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="Scan a letter">
+    <div className="fixed inset-0 z-[200] flex flex-col bg-black !text-white" role="dialog" style={{ color: "#fff", colorScheme: "dark" }} aria-modal="true" aria-label="Scan a letter">
       <div className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),12px)] pb-2">
-        <p className="text-sm font-bold">{`Page ${count + 1}`}{count > 0 ? ` · ${count} kept` : ""}</p>
-        <button type="button" onClick={finish} className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-white/30 px-3 text-sm font-semibold"><X className="h-4 w-4" aria-hidden="true" />{count > 0 ? "Done" : "Cancel"}</button>
+        <p className="text-sm font-bold !text-white">{`Page ${count + 1}`}{count > 0 ? ` · ${count} kept` : ""}</p>
+        <button type="button" onClick={finish} className="inline-flex min-h-10 items-center gap-1 rounded-xl border border-white/30 px-3 text-sm font-semibold !text-white"><X className="h-4 w-4" aria-hidden="true" />{count > 0 ? "Done" : "Cancel"}</button>
       </div>
 
       <div ref={boxRef} className="relative min-h-0 flex-1 overflow-hidden bg-black">
         {!problem && <video ref={videoRef} playsInline muted autoPlay className="absolute inset-0 h-full w-full object-cover" />}
         {ready && !shot && mask}
-        {ready && !shot && frame && <p className="pointer-events-none absolute inset-x-0 px-4 text-center text-sm font-semibold text-white drop-shadow" style={{ top: 10 }}>{GUIDE_TEXT}</p>}
+        {ready && !shot && frame && <p className="pointer-events-none absolute inset-x-3 rounded-lg bg-black/60 px-3 py-1.5 text-center text-sm font-semibold !text-white" style={{ top: 8 }}>{GUIDE_TEXT}</p>}
         {shot && <img src={shot.url} alt="The page you just took" className="absolute inset-0 h-full w-full bg-black object-contain" />}
         {problem && (
           <div className="absolute inset-0 grid place-items-center p-6 text-center">
             <div className="max-w-sm space-y-3">
-              <p className="text-sm">{problem}</p>
-              {!shot && <button type="button" onClick={() => fallbackInput.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-500 px-4 text-sm font-bold text-slate-950"><Camera className="h-4 w-4" aria-hidden="true" />Use the phone's own camera</button>}
+              <p className="text-sm !text-white">{problem}</p>
+              {!shot && <button type="button" onClick={() => fallbackInput.current?.click()} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-teal-500 px-4 text-sm font-bold !text-slate-950"><Camera className="h-4 w-4" aria-hidden="true" />Use the phone's own camera</button>}
             </div>
           </div>
         )}
@@ -109,16 +109,16 @@ export default function ScanCamera({ count, onAdd, onDone }) {
       <div className="px-4 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
         {shot ? (
           <div className="space-y-2">
-            {advice && <p className="rounded-lg bg-amber-400/20 px-3 py-2 text-sm text-amber-100" role="status">{advice}</p>}
-            <p className="text-center text-xs text-white/70">Can you read every line? If not, retake it.</p>
+            {advice && <p className="rounded-lg bg-amber-400/20 px-3 py-2 text-sm !text-amber-100" role="status">{advice}</p>}
+            <p className="text-center text-xs !text-white/70">Can you read every line? If not, retake it.</p>
             <div className="flex gap-3">
-              <button type="button" onClick={retake} className="min-h-12 flex-1 rounded-xl border border-white/30 text-sm font-bold">Retake</button>
-              <button type="button" onClick={keep} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-400 text-sm font-black text-slate-950"><Check className="h-4 w-4" aria-hidden="true" />Use this page</button>
+              <button type="button" onClick={retake} className="min-h-12 flex-1 rounded-xl border border-white/30 text-sm font-bold !text-white">Retake</button>
+              <button type="button" onClick={keep} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-teal-400 text-sm font-black !text-slate-950"><Check className="h-4 w-4" aria-hidden="true" />Use this page</button>
             </div>
           </div>
         ) : (
           <div className="flex items-center justify-between">
-            <button type="button" onClick={() => setLandscape((v) => !v)} disabled={!ready} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/30 px-3 text-xs font-semibold disabled:opacity-40" aria-pressed={landscape}><RotateCw className="h-4 w-4" aria-hidden="true" />{landscape ? "Wide letter" : "Tall letter"}</button>
+            <button type="button" onClick={() => setLandscape((v) => !v)} disabled={!ready} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/30 px-3 text-xs font-semibold !text-white disabled:opacity-40" aria-pressed={landscape}><RotateCw className="h-4 w-4" aria-hidden="true" />{landscape ? "Wide letter" : "Tall letter"}</button>
             <button type="button" onClick={capture} disabled={!ready || busy} aria-label="Take the photo" className="grid h-[72px] w-[72px] place-items-center rounded-full border-4 border-white bg-white/20 disabled:opacity-40"><span className="h-[52px] w-[52px] rounded-full bg-white" /></button>
             <span className="w-[92px]" aria-hidden="true" />
           </div>
