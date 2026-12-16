@@ -969,8 +969,8 @@ export default function GovernanceSARs() {
                       <td className="py-3 pr-3">{formatDisplayDate(sar.dueDate)}</td>
                       <td className={`py-3 pr-3 font-semibold ${tone.className}`}>{tone.label}</td>
                       <td className="py-3 pr-3">{sar.completedAt && [SAR_STATUSES.completed, SAR_STATUSES.sent, SAR_STATUSES.archived].includes(sar.status) ? formatDisplayDate(sar.completedAt) : "—"}</td>
-                      <td className="py-3 pr-3"><StatusBadge status={getSarStatusBadge(sar.status)}>{sarStatusLabel(sar)}</StatusBadge></td>
-                      <td className="py-3 pr-3">
+                      <td className="py-3 pr-3 whitespace-nowrap"><StatusBadge className="whitespace-nowrap" status={getSarStatusBadge(sar.status)}>{sarStatusLabel(sar)}</StatusBadge></td>
+                      <td className="py-3 pr-3 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <SarBell row={chase.byId.get(sar.id)} onSent={() => chase.reload()} />
                           <Button type="button" size="sm" variant="outline" onClick={() => setSelectedId(sar.id)} title={isTeam ? "Open the SAR: read it and change anything" : "Open the SAR"} className="rounded-full border-slate-700 bg-slate-950 text-slate-100 hover:bg-slate-800">{isTeam ? "Open / edit" : "Open"}</Button>
