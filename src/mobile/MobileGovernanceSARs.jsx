@@ -5,6 +5,7 @@ import { ChevronLeft, FileText, Plus, X } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { identityLabel, identityProblems } from '@/modules/governance/patientIdentity';
 import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, sortSars } from '@/modules/governance/sarRegister';
+import SarAwaitingPanel from '@/modules/governance/components/SarAwaitingPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import SarBell from '@/components/governance/SarBell';
 import { useSarsToChase } from '@/modules/governance/useSarsToChase';
@@ -247,6 +248,7 @@ function SarDetailSheet({ sar, actor, isTeam, chase, onChased, onClose, staff = 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [checklist, setChecklist] = useState(sar.checklist || {});
+  const [askOpen, setAskOpen] = useState(false); // the "what was the requester asked for" form of Awaiting response
 
   const refresh = useCallback(() => getSarActivity(sar.id).then(setActivity).catch(console.error), [sar.id]);
   useEffect(() => { refresh(); }, [refresh]);
@@ -317,10 +319,11 @@ function SarDetailSheet({ sar, actor, isTeam, chase, onChased, onClose, staff = 
               <p className="text-xs font-bold uppercase tracking-wide text-[var(--medtrak-muted)]">Status</p>
               <div className="mt-1 flex flex-wrap gap-1.5">
                 {Object.values(SAR_STATUSES).map((status) => (
-                  <button key={status} type="button" disabled={busy || sar.status === status || (status === SAR_STATUSES.sent && !isAwaitingSend(sar))} onClick={() => run(() => updateSarStatus(sar.id, status, actor))}
+                  <button key={status} type="button" disabled={busy || sar.status === status || (status === SAR_STATUSES.sent && !isAwaitingSend(sar)) || (status === SAR_STATUSES.awaiting_response && isDone(sar))} onClick={() => (status === SAR_STATUSES.awaiting_response ? setAskOpen(true) : run(() => updateSarStatus(sar.id, status, actor, { before: sar })))}
                     className={`rounded-full border px-3 py-1.5 text-xs font-bold ${sar.status === status ? 'border-[var(--medtrak-accent)] bg-[var(--medtrak-accent)] text-white' : 'border-[var(--medtrak-border)]'}`}>{SAR_STATUS_LABELS[status]}</button>
                 ))}
               </div>
+              <SarAwaitingPanel sar={sar} actor={actor} open={askOpen} onClose={() => setAskOpen(false)} onChanged={() => { setAskOpen(false); refresh(); }} />
             </div>
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-[var(--medtrak-muted)]">Checks</p>

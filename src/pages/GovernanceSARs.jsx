@@ -8,7 +8,8 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { identityLabel, identityProblems } from "@/modules/governance/patientIdentity";
-import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, sortSars } from "@/modules/governance/sarRegister";
+import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, isAwaitingResponse, isAwaitingSend, isDone, localDay, sortSars } from "@/modules/governance/sarRegister";
+import SarAwaitingPanel from "@/modules/governance/components/SarAwaitingPanel";
 import { db } from "@/lib/firebase";
 import { listStaffDirectory } from "@/services/staffDirectoryService";
 import { useAuth } from "@/contexts/AuthContext";
@@ -49,7 +50,7 @@ import {
 
 const receivedViaOptions = ["email", "letter", "in_person", "telephone", "solicitor", "other"];
 const deliveryOptions = ["email", "collection", "other"];
-const statusFilters = ["all", "open", "due_week", "overdue", "completed"];
+const statusFilters = ["all", "open", "awaiting_response", "due_week", "overdue", "completed"];
 
 function friendly(value) {
   return String(value || "")
@@ -156,7 +157,7 @@ function countMetrics(rows) {
     return d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear();
   });
 
-  return { open: openRows.length, overdue: overdue.length, dueWeek: dueWeek.length, urgent: urgent.length, completedThisMonth: completedThisMonth.length };
+  return { open: openRows.length, overdue: overdue.length, dueWeek: dueWeek.length, urgent: urgent.length, awaiting: openRows.filter(isAwaitingResponse).length, completedThisMonth: completedThisMonth.length };
 }
 
 function SarMetric({ label, value, tone = "slate" }) {
@@ -516,6 +517,7 @@ export function SarDetailPanel({ sar, actor, isTeam, canDelete, chase, onChased,
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [checklist, setChecklist] = useState(sar?.checklist || {});
+  const [askOpen, setAskOpen] = useState(false); // the "what was the requester asked for" form of Awaiting response
 
   useEffect(() => {
     setChecklist(sar?.checklist || {});
@@ -539,7 +541,7 @@ export function SarDetailPanel({ sar, actor, isTeam, canDelete, chase, onChased,
   const setStatus = async (status) => {
     try {
       setBusy(true);
-      await updateSarStatus(sar.id, status, actor);
+      await updateSarStatus(sar.id, status, actor, { before: sar });
       await refreshActivity();
     } catch (err) {
       console.error(err);
@@ -630,11 +632,12 @@ export function SarDetailPanel({ sar, actor, isTeam, canDelete, chase, onChased,
 
           <SectionCard title="Workflow">
             <div className="space-y-2">
-              {[SAR_STATUSES.assigned, SAR_STATUSES.in_progress, SAR_STATUSES.quality_check, SAR_STATUSES.completed, SAR_STATUSES.sent].map((status) => (
-                <Button key={status} type="button" variant="outline" disabled={busy || !isTeam || (status === SAR_STATUSES.sent && !isAwaitingSend(sar))} onClick={() => setStatus(status)} className="w-full justify-start rounded-xl border-slate-700 bg-slate-950 text-slate-100 hover:bg-slate-800">
+              {[SAR_STATUSES.assigned, SAR_STATUSES.in_progress, SAR_STATUSES.quality_check, SAR_STATUSES.awaiting_response, SAR_STATUSES.completed, SAR_STATUSES.sent].map((status) => (
+                <Button key={status} type="button" variant="outline" disabled={busy || !isTeam || (status === SAR_STATUSES.sent && !isAwaitingSend(sar)) || (status === SAR_STATUSES.awaiting_response && (isDone(sar) || isAwaitingResponse(sar)))} onClick={() => (status === SAR_STATUSES.awaiting_response ? setAskOpen(true) : setStatus(status))} className="w-full justify-start rounded-xl border-slate-700 bg-slate-950 text-slate-100 hover:bg-slate-800">
                   {getStatusLabel(status)}
                 </Button>
               ))}
+              {isTeam && <SarAwaitingPanel dark sar={sar} actor={actor} open={askOpen} onClose={() => setAskOpen(false)} onChanged={() => { setAskOpen(false); refreshActivity(); }} />}
             </div>
           </SectionCard>
         </div>
@@ -812,6 +815,7 @@ export default function GovernanceSARs() {
       const completed = isDone(sar);
       if (yearFilter !== "all" && String(sarYear(sar)) !== yearFilter) return false;
       if (filter === "open" && completed) return false;
+      if (filter === "awaiting_response" && !isAwaitingResponse(sar)) return false;
       if (filter === "completed" && !completed) return false;
       if (filter === "overdue" && !(days !== null && days < 0 && !completed)) return false;
       if (filter === "due_week" && !(days !== null && days >= 0 && days <= 7 && !completed)) return false;
@@ -834,10 +838,11 @@ export default function GovernanceSARs() {
 
       {error && <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-100">{error}</div>}
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <SarMetric label="Open" value={metrics.open} tone="sky" />
         <SarMetric label="Due This Week" value={metrics.dueWeek} tone="amber" />
         <SarMetric label="Overdue" value={metrics.overdue} tone="rose" />
+        <SarMetric label="Awaiting Response" value={metrics.awaiting} tone="sky" />
         <SarMetric label="Urgent" value={metrics.urgent} tone="amber" />
         <SarMetric label="Completed This Month" value={metrics.completedThisMonth} tone="emerald" />
       </section>

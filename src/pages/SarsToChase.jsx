@@ -6,7 +6,7 @@ import { bellTone, dueWords, lastReminderText } from "@/modules/governance/sarRe
 // For the Practice Manager and for line managers: the live SARs assigned to your team, most urgent first, each with the reminder bell.
 // What is shown is made on the server and holds no patient details (reference, kind of request, due date, status, who has it), so a
 // line manager who is not on the SAR team can use it without seeing the SAR records.
-const STATUS = { new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check" };
+const STATUS = { new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", awaiting_response: "Awaiting response" };
 const TONE_TEXT = { late: "text-rose-500", soon: "text-amber-600", plain: "" };
 
 export default function SarsToChase() {

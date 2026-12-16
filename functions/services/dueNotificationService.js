@@ -17,7 +17,7 @@ const { FieldValue } = require("firebase-admin/firestore");
 const DUE_SOON_DAYS = 2;
 const TIME_ZONE = "Europe/London";
 
-const SAR_OPEN = ["new", "assigned", "in_progress", "quality_check"];
+const SAR_OPEN = ["new", "assigned", "in_progress", "quality_check", "awaiting_response"];
 const CONCERN_OPEN = ["received", "acknowledged", "listening", "early_resolution", "investigation", "response", "learning"];
 const sarClosed = (sar) => ["sent", "archived"].includes(String(sar?.status || "")) || (sar?.status === "completed" && sar?.awaitingSend !== true);
 const CONCERN_CLOSED = ["closed", "archived"];

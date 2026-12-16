@@ -28,7 +28,7 @@ import {
 
 const CHECK_EVERY_MS = 30 * 1000;
 
-const OPEN_SAR_STATUSES = [SAR_STATUSES.new, SAR_STATUSES.assigned, SAR_STATUSES.in_progress, SAR_STATUSES.quality_check];
+const OPEN_SAR_STATUSES = [SAR_STATUSES.new, SAR_STATUSES.assigned, SAR_STATUSES.in_progress, SAR_STATUSES.quality_check, SAR_STATUSES.awaiting_response];
 const OPEN_CONCERN_STATUSES = [
   CONCERN_STATUSES.received,
   CONCERN_STATUSES.acknowledged,

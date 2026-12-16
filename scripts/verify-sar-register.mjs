@@ -1,7 +1,7 @@
 // SAR register: spotting the same request entered twice (same EMIS number, today), the completion date, and sorting by due date, days left or completion date either way round.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SORT_KEYS, completionProblem, dayAtNoon, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, normaliseEmis, sortSars, sortValue, sortWords } from "../src/modules/governance/sarRegister.js";
+import { AWAITING, ASK_REASONS, SORT_KEYS, askProblem, awaitingPlan, awaitingText, isAwaitingResponse, leavingAwaiting, waitingDays, completionProblem, dayAtNoon, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, normaliseEmis, sortSars, sortValue, sortWords } from "../src/modules/governance/sarRegister.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n += 1; console.log(`ok  ${name}`); };
@@ -176,6 +176,55 @@ t("the Sent button only works on a completed SAR and Sent ones are in the comple
   assert.match(desk, /const completed = isDone\(sar\);/);
   assert.match(phone, /status === SAR_STATUSES\.sent && !isAwaitingSend\(sar\)/);
   assert.match(phone, /const isOpen = \(sar\) => !isDone\(sar\);/);
+});
+
+t("Awaiting response keeps a SAR open and counts how long it has waited", () => {
+  const waiting = sar(7, { status: AWAITING, awaitingAskedOn: "2026-11-10", awaitingReasons: ["identity"], awaitingRounds: 1 });
+  assert.equal(isAwaitingResponse(waiting), true); assert.equal(isDone(waiting), false, "still open: it keeps its due date and is chased");
+  assert.equal(waitingDays(waiting, NOW), 6); assert.equal(waitingDays(sar(8), NOW), null);
+  assert.equal(awaitingText(waiting, NOW), "Waiting 6 days for a response (asked 10/11/2026): proof of identity");
+  assert.equal(awaitingText({ ...waiting, awaitingRounds: 2, awaitingReasons: ["identity", "authority"] }, NOW), "Waiting 6 days for a response (asked 10/11/2026, 2 times): proof of identity, proof of authority or consent");
+  assert.equal(awaitingText(sar(9), NOW), "");
+  assert.ok(sortValue(waiting, "daysLeft", NOW) !== null, "it still has days left to the due date");
+});
+
+t("asking: a real day, not in the future, not before the request came in; the stage it came from is remembered; asking again is another round", () => {
+  assert.match(askProblem({ askedOn: "", today: "2026-11-16" }), /Give the day/);
+  assert.match(askProblem({ askedOn: "2026-11-17", today: "2026-11-16" }), /in the future/);
+  assert.match(askProblem({ askedOn: "2026-10-30", receivedDate: "2026-11-01", today: "2026-11-16" }), /before the request was received/);
+  assert.equal(askProblem({ askedOn: "2026-11-05", receivedDate: "2026-11-01", today: "2026-11-16" }), "");
+  const first = awaitingPlan({ before: sar(1, { status: "quality_check" }), askedOn: "2026-11-05", reasons: ["identity", "bogus"], today: "2026-11-16" });
+  assert.deepEqual(first.set, { awaitingAskedOn: "2026-11-05", awaitingReasons: ["identity"], awaitingRounds: 1, awaitingFromStatus: "quality_check" });
+  assert.match(first.activity.message, /Asked for proof of identity on 05\/11\/2026.*due date has not changed/);
+  const again = awaitingPlan({ before: sar(1, { status: AWAITING, ...first.set }), askedOn: "2026-11-12", reasons: [], today: "2026-11-16" });
+  assert.equal(again.set.awaitingRounds, 2); assert.equal(again.set.awaitingFromStatus, "quality_check", "asking again does not forget where it came from");
+  assert.match(again.activity.message, /Asked again \(second time\) for more information on 12\/11\/2026/);
+  assert.equal(awaitingPlan({ before: sar(2, { status: "new" }), askedOn: "2026-11-05", today: "2026-11-16" }).set.awaitingFromStatus, "in_progress", "a new SAR goes back to In progress");
+  assert.throws(() => awaitingPlan({ before: sar(3, { status: "sent" }), askedOn: "2026-11-05", today: "2026-11-16" }), /already finished/);
+  assert.throws(() => awaitingPlan({ before: sar(3, { status: "completed" }), askedOn: "2026-11-05", today: "2026-11-16" }), /already finished/);
+  assert.equal(awaitingPlan({ before: sar(3, { status: "completed", awaitingSend: true }), askedOn: "2026-11-05", today: "2026-11-16" }).set.awaitingRounds, 1, "completed but not yet sent can still go back to waiting");
+  assert.equal(ASK_REASONS.length, 4);
+});
+
+t("leaving Awaiting response says how long the reply took", () => {
+  const waiting = sar(7, { status: AWAITING, awaitingAskedOn: "2026-11-15" });
+  assert.equal(leavingAwaiting({ before: waiting, to: "in_progress", now: NOW }), "The response had been awaited for 1 day.");
+  assert.equal(leavingAwaiting({ before: waiting, to: AWAITING, now: NOW }), null);
+  assert.equal(leavingAwaiting({ before: sar(8), to: "in_progress", now: NOW }), null);
+});
+
+t("the service and both screens wire the stage in: it sits before Completed, keeps the due date, and clears its marks on leaving", () => {
+  const service = readFileSync(new URL("../src/modules/governance/services/sarService.js", import.meta.url), "utf8");
+  const desk = readFileSync(new URL("../src/pages/GovernanceSARs.jsx", import.meta.url), "utf8");
+  const phone = readFileSync(new URL("../src/mobile/MobileGovernanceSARs.jsx", import.meta.url), "utf8");
+  assert.ok(service.indexOf("awaiting_response:") < service.indexOf("completed:"), "listed before Completed");
+  assert.match(service, /status === SAR_STATUSES\.awaiting_response\) \{[\s\S]*?awaitingPlan\([\s\S]*?\} else \{\s*for \(const key of AWAIT_FIELDS\) updates\[key\] = deleteField\(\);/);
+  assert.doesNotMatch(service.slice(service.indexOf("export async function updateSarStatus")), /dueDate/, "the due date is never touched");
+  for (const screen of [desk, phone]) { assert.match(screen, /SarAwaitingPanel/); assert.match(screen, /before: sar/); }
+  assert.match(desk, /SAR_STATUSES\.quality_check, SAR_STATUSES\.awaiting_response, SAR_STATUSES\.completed/);
+  const functionsDue = readFileSync(new URL("../functions/services/dueNotificationService.js", import.meta.url), "utf8");
+  assert.match(functionsDue, /SAR_OPEN = \[[^\]]*"awaiting_response"/, "due and overdue reminders carry on while it waits");
+  assert.match(readFileSync(new URL("../src/desktop/alerts/DesktopAlertsHost.jsx", import.meta.url), "utf8"), /OPEN_SAR_STATUSES = \[[^\]]*awaiting_response/);
 });
 
 console.log(`\n${n} checks passed`);

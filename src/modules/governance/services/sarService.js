@@ -20,7 +20,7 @@ import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { writeAuditEvent } from "@/core/identity/auditService";
 import { identityFields } from "@/modules/governance/patientIdentity";
-import { completionProblem, dayAtNoon, isAwaitingSend, isDone, localDay } from "@/modules/governance/sarRegister";
+import { AWAIT_FIELDS, awaitingPlan, awaitingText, completionProblem, dayAtNoon, isAwaitingResponse, isAwaitingSend, isDone, leavingAwaiting, localDay } from "@/modules/governance/sarRegister";
 
 export const SAR_COLLECTION = "governance_sars";
 export const SAR_ACTIVITY_COLLECTION = "governance_sar_activity";
@@ -31,6 +31,7 @@ export const SAR_STATUSES = {
   assigned: "assigned",
   in_progress: "in_progress",
   quality_check: "quality_check",
+  awaiting_response: "awaiting_response",
   completed: "completed",
   sent: "sent",
   archived: "archived",
@@ -72,6 +73,7 @@ export const SAR_STATUS_LABELS = {
   assigned: "Assigned",
   in_progress: "In Progress",
   quality_check: "Quality Check",
+  awaiting_response: "Awaiting response",
   completed: "Completed",
   sent: "Sent",
   archived: "Archived",
@@ -204,13 +206,14 @@ export function getStatusLabel(status) {
 
 // What to show for a SAR's status: "Completed" for one that has not been sent yet says so, so nobody thinks it has gone.
 export function sarStatusLabel(sar) {
+  if (isAwaitingResponse(sar)) { const text = awaitingText(sar); const days = /Waiting (\d+ days?)/.exec(text); return days ? `Awaiting response (${days[1]})` : "Awaiting response"; }
   return isAwaitingSend(sar) ? "Completed, not yet sent" : getStatusLabel(sar?.status);
 }
 
 export function getSarStatusBadge(status) {
   if (status === SAR_STATUSES.completed || status === SAR_STATUSES.sent || status === SAR_STATUSES.archived) return "success";
   if (status === SAR_STATUSES.quality_check) return "info";
-  if (status === SAR_STATUSES.in_progress || status === SAR_STATUSES.assigned) return "warning";
+  if (status === SAR_STATUSES.in_progress || status === SAR_STATUSES.assigned || status === SAR_STATUSES.awaiting_response) return "warning";
   return "info";
 }
 
@@ -482,14 +485,34 @@ export async function deleteSar(sar, actor = {}) {
   }
 }
 
-export async function updateSarStatus(sarId, status, actor = {}) {
+// `options.before` is the SAR as it is now (so the wait can be counted and the stage it came from remembered). For Awaiting response: `options.reasons` (what the requester was asked for, from ASK_REASONS)
+// and `options.askedOn` (the day they were asked, "yyyy-mm-dd", today if left out). Asking again while already waiting counts another round.
+export async function updateSarStatus(sarId, status, actor = {}, options = {}) {
   if (!sarId || !status) return;
+  const before = options.before || {};
   const updates = {
     status,
     updatedAt: serverTimestamp(),
   };
+  let waiting = null;
+  if (status === SAR_STATUSES.awaiting_response) {
+    // still open: no completion, no sent, and the due date is not touched
+    waiting = awaitingPlan({ before, askedOn: options.askedOn || localDay(new Date()), reasons: options.reasons || [] });
+    Object.assign(updates, waiting.set);
+    updates.completedAt = deleteField();
+    updates.completedByUid = deleteField();
+    updates.completedByName = deleteField();
+    updates.awaitingSend = deleteField();
+    updates.sentAt = deleteField();
+    updates.sentByUid = deleteField();
+    updates.sentByName = deleteField();
+  } else {
+    for (const key of AWAIT_FIELDS) updates[key] = deleteField();
+  }
 
-  if (status === SAR_STATUSES.completed) {
+  if (status === SAR_STATUSES.awaiting_response) {
+    // handled above
+  } else if (status === SAR_STATUSES.completed) {
     // the work is done but it has not gone yet: it stays on the live list until Sent is pressed
     updates.completedAt = serverTimestamp();
     updates.completedByUid = actor.uid || null;
@@ -516,12 +539,11 @@ export async function updateSarStatus(sarId, status, actor = {}) {
   }
 
   await updateDoc(doc(db, SAR_COLLECTION, sarId), updates);
-  await addSarActivity(sarId, {
-    type: "status",
-    title: "Status updated",
-    message: status === SAR_STATUSES.completed ? "Marked Completed. It stays on the live list until it is marked Sent." : status === SAR_STATUSES.sent ? "Marked Sent. It has moved to the completed pile." : `Status changed to ${getStatusLabel(status)}.`,
-    actor,
-  });
+  const reply = leavingAwaiting({ before, to: status });
+  const base = status === SAR_STATUSES.completed ? "Marked Completed. It stays on the live list until it is marked Sent." : status === SAR_STATUSES.sent ? "Marked Sent. It has moved to the completed pile." : `Status changed to ${getStatusLabel(status)}.`;
+  await addSarActivity(sarId, waiting
+    ? { type: "status", title: waiting.activity.title, message: waiting.activity.message, actor }
+    : { type: "status", title: reply && options.responseReceived ? "Response received" : "Status updated", message: reply ? `${options.responseReceived ? `Response received, back to ${getStatusLabel(status)}.` : base} ${reply}` : base, actor });
 }
 
 export async function updateSarChecklist(sarId, checklist, actor = {}) {

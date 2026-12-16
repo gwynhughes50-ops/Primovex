@@ -75,13 +75,14 @@ export function concernNext({ concern = {}, steps = [], deadline = null, now = n
 // ---- a SAR ----
 export function sarNext({ sar = {}, checklist = [], deadline = null }) {
   const ref = sar.reference || "This SAR";
-  const label = (status) => ({ new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", completed: "Completed", sent: "Sent", archived: "Archived" }[status] || friendly(status));
+  const label = (status) => ({ new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", awaiting_response: "Awaiting response", completed: "Completed", sent: "Sent", archived: "Archived" }[status] || friendly(status));
   if (sar.status === "completed" && sar.awaitingSend === true) return { found: true, done: false, text: `${ref} is completed but has not been sent yet. Next: send it to the requester, then mark it Sent so it moves to the completed pile.` };
   if (["completed", "sent", "archived"].includes(sar.status)) return { found: true, done: true, text: `${ref} is ${label(sar.status).toLowerCase()}. There is nothing left to do on it.` };
   const assigned = sar.assignedToName && sar.assignedToName !== "Unassigned" ? sar.assignedToName : "";
   const ticks = sar.checklist || {};
   const left = checklist.filter((item) => !ticks[item.key]);
   const todo = [];
+  if (sar.status === "awaiting_response") todo.push(`Waiting for the requester's reply${sar.awaitingAskedOn ? ` (asked ${String(sar.awaitingAskedOn).split("-").reverse().join("/")}${Number(sar.awaitingRounds) > 1 ? `, ${sar.awaitingRounds} times` : ""})` : ""}. Chase it if it has gone quiet; the due date has not moved. When it arrives, press Response received.`);
   if (!sar.assignedToUid && !assigned) todo.push("Assign it to someone: nobody is dealing with it yet.");
   if (left.length) {
     todo.push(`Next on the checklist: ${left[0].label.toLowerCase()}.`);

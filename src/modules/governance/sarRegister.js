@@ -17,6 +17,71 @@ export const localDay = (value) => { const d = asDate(value); return d ? `${d.ge
 // a "yyyy-mm-dd" from a date box, as a date at midday that same day, so it never slips to the day before or after
 export const dayAtNoon = (day) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || "")); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0) : null; };
 
+// ---- awaiting a response ----
+// Between Quality Check and Completed there is a stage for when the team has asked the requester for something more (proof of identity, proof of authority, what exactly is wanted) and is waiting for the
+// reply. The SAR stays open and keeps its due date: only the person can move the date, in the details. How long it has waited, and how many times it has been asked, are kept like the concerns
+// screen keeps "with them since", so a reply that never comes is seen and chased.
+export const AWAITING = "awaiting_response";
+export const ASK_REASONS = [
+  { key: "identity", label: "Proof of identity" },
+  { key: "authority", label: "Proof of authority or consent" },
+  { key: "clarify", label: "What exactly is wanted" },
+  { key: "other", label: "Something else" },
+];
+export const isAwaitingResponse = (sar) => sar?.status === AWAITING;
+const AWAIT_RETURN = ["assigned", "in_progress", "quality_check"];
+export const AWAIT_FIELDS = ["awaitingAskedOn", "awaitingReasons", "awaitingRounds", "awaitingFromStatus"];
+const ukDate = (day) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
+const reasonWords = (keys = []) => { const names = ASK_REASONS.filter((r) => keys.includes(r.key)).map((r) => r.label.toLowerCase()); return names.length ? names.join(", ") : "more information"; };
+const whole = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// whole days from the day it was asked to today
+export function waitingDays(sar, now = new Date()) {
+  const asked = dayAtNoon(sar?.awaitingAskedOn);
+  if (!asked) return null;
+  const a = Math.round(new Date(asked.getFullYear(), asked.getMonth(), asked.getDate()).getTime() / 86400000);
+  return Math.max(0, dayNumber(now) - a);
+}
+
+// What is wrong with the date it was asked ("" when nothing): a real day, not in the future, not before the request was received.
+export function askProblem({ askedOn = "", receivedDate = "", today = localDay(new Date()) } = {}) {
+  if (!dayAtNoon(askedOn)) return "Give the day the requester was asked.";
+  if (askedOn > today) return "That day is in the future. The requester has to have been asked already.";
+  if (receivedDate && askedOn < String(receivedDate)) return "The requester cannot have been asked before the request was received.";
+  return "";
+}
+
+// Putting a SAR into (or asking again while in) Awaiting response. Throws a sentence for the person when it cannot be.
+// Returns { set, activity }: the fields to save and the line for the timeline.
+export function awaitingPlan({ before = {}, askedOn = "", reasons = [], today = localDay(new Date()) } = {}) {
+  if (["sent", "archived"].includes(before.status) || (before.status === "completed" && before.awaitingSend !== true)) throw new Error("This SAR is already finished, so there is nothing to wait for.");
+  const problem = askProblem({ askedOn, receivedDate: localDay(before.receivedDate), today });
+  if (problem) throw new Error(problem);
+  const again = isAwaitingResponse(before);
+  const keys = ASK_REASONS.filter((r) => reasons.includes(r.key)).map((r) => r.key);
+  const rounds = (again ? Number(before.awaitingRounds) || 1 : 0) + 1;
+  return {
+    set: { awaitingAskedOn: askedOn, awaitingReasons: keys, awaitingRounds: rounds, awaitingFromStatus: again ? before.awaitingFromStatus || "in_progress" : AWAIT_RETURN.includes(before.status) ? before.status : "in_progress" },
+    activity: { title: again ? "Asked again" : "Awaiting a response", message: `${again ? `Asked again (${rounds === 2 ? "second time" : `time ${rounds}`})` : "Asked"} for ${reasonWords(keys)} on ${ukDate(askedOn)}. The SAR is now waiting for a response; its due date has not changed.` },
+  };
+}
+
+// The words for a SAR that is waiting, on the register and in the case: "Waiting 4 days for a response (asked 12/12/2026, twice): proof of identity".
+export function awaitingText(sar, now = new Date()) {
+  if (!isAwaitingResponse(sar)) return "";
+  const days = waitingDays(sar, now);
+  const rounds = Number(sar.awaitingRounds) || 1;
+  const reasons = ASK_REASONS.filter((r) => (sar.awaitingReasons || []).includes(r.key)).map((r) => r.label.toLowerCase());
+  return `${days === null ? "Waiting for a response" : `Waiting ${whole(days, "day")} for a response`}${sar.awaitingAskedOn ? ` (asked ${ukDate(sar.awaitingAskedOn)}${rounds > 1 ? `, ${rounds} times` : ""})` : ""}${reasons.length ? `: ${reasons.join(", ")}` : ""}`;
+}
+
+// What the timeline says when a SAR leaves Awaiting response (null when it was not waiting)
+export function leavingAwaiting({ before = {}, to = "", now = new Date() } = {}) {
+  if (!isAwaitingResponse(before) || to === AWAITING) return null;
+  const days = waitingDays(before, now);
+  return days === null ? "The response had been awaited." : `The response had been awaited for ${whole(days, "day")}.`;
+}
+
 // ---- the same request entered twice ----
 // An EMIS number is compared without spaces or case ("123 456" and "123456" are the same).
 export const normaliseEmis = (value) => String(value ?? "").replace(/\s+/g, "").toUpperCase();

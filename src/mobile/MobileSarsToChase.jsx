@@ -6,7 +6,7 @@ import { dueWords, lastReminderText } from "@/modules/governance/sarReminderMode
 
 // For the Practice Manager and line managers, on the phone: the live SARs assigned to your team, most urgent first, each with the reminder
 // bell. The server builds the list and it holds no patient details (see functions/services/sarReminderService.js).
-const STATUS = { new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check" };
+const STATUS = { new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", awaiting_response: "Awaiting response" };
 
 export default function MobileSarsToChase() {
   const navigate = useNavigate();

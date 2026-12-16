@@ -337,7 +337,7 @@ export function whoIsInAnswer({ people = [], directory = null, now = new Date(),
 
 // ---- SARs ----------------------------------------------------------------------------------------------
 
-const SAR_LABELS = { new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", completed: "Completed", sent: "Sent", archived: "Archived" };
+const SAR_LABELS = { new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", awaiting_response: "Awaiting response", completed: "Completed", sent: "Sent", archived: "Archived" };
 // open until it has been Sent: a SAR marked Completed but not yet sent (awaitingSend) is still open. Ones completed before the Sent step existed have no mark and are finished.
 export const sarOpen = (sar) => !(["sent", "archived"].includes(sar.status) || (sar.status === "completed" && sar.awaitingSend !== true));
 export const sarDays = (sar, now) => { const due = asDate(sar.dueDate || sar.due_date); return due ? daysBetween(due, now) : null; };
