@@ -129,6 +129,94 @@ fn save_docman_pdf(app: tauri::AppHandle, kind: String, file_name: String, bytes
   Err("Too many files with that name are already in the folder.".to_string())
 }
 
+// Send to Anima: the one folder Anima watches ("Send to Anima" on the shared drive). The person chooses it once with the system folder picker and it is kept in this computer's app settings, in
+// its own file (not with the Docman folders, so the rule that those can only reach two folders is untouched). The web page never names a path: it can only ask to save a PDF into "the Anima
+// folder", so it cannot make the app write anywhere else. Only a PDF, a plain file name, a size cap, and it never overwrites an existing file.
+#[cfg(desktop)]
+fn anima_folder_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+  let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+  fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+  Ok(dir.join("anima-folder.json"))
+}
+
+#[cfg(desktop)]
+fn read_anima_folder(app: &tauri::AppHandle) -> String {
+  anima_folder_file(app).ok()
+    .and_then(|file| fs::read_to_string(file).ok())
+    .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+    .and_then(|value| value["folder"].as_str().map(|s| s.to_string()))
+    .unwrap_or_default()
+}
+
+// The chosen folder and whether it can be reached right now (a shared drive may be offline).
+#[cfg(desktop)]
+#[tauri::command]
+fn anima_folder(app: tauri::AppHandle) -> serde_json::Value {
+  let path = read_anima_folder(&app);
+  let exists = !path.is_empty() && PathBuf::from(&path).is_dir();
+  serde_json::json!({ "path": path, "exists": exists })
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn choose_anima_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+  use tauri_plugin_dialog::DialogExt;
+  let Some(picked) = app.dialog().file().set_title("Choose the Send to Anima folder").blocking_pick_folder() else { return Ok(None) };
+  let path = picked.into_path().map_err(|e| e.to_string())?;
+  let chosen = path.to_string_lossy().to_string();
+  let text = serde_json::to_string_pretty(&serde_json::json!({ "folder": chosen })).map_err(|e| e.to_string())?;
+  fs::write(anima_folder_file(&app)?, text).map_err(|e| e.to_string())?;
+  Ok(Some(chosen))
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+fn forget_anima_folder(app: tauri::AppHandle) -> Result<(), String> {
+  let file = anima_folder_file(&app)?;
+  if file.exists() { fs::remove_file(file).map_err(|e| e.to_string())?; }
+  Ok(())
+}
+
+// Saves a scanned letter into the Anima folder. Resolves the full path it was saved to. The error starts with a short code ("folder-not-set:", "folder-missing:", "too-large:", "save-failed:") so
+// the app can tell the server why without sending any words that came from a person.
+#[cfg(desktop)]
+#[tauri::command]
+fn save_anima_pdf(app: tauri::AppHandle, file_name: String, bytes: Vec<u8>) -> Result<String, String> {
+  use std::io::Write;
+  let folder = read_anima_folder(&app);
+  if folder.is_empty() {
+    return Err("folder-not-set: Choose the Send to Anima folder first.".to_string());
+  }
+  let dir = PathBuf::from(&folder);
+  if !dir.is_dir() {
+    return Err("folder-missing: The Send to Anima folder cannot be reached. Check the shared drive is connected, or choose the folder again.".to_string());
+  }
+  if bytes.len() < 5 || &bytes[..5] != b"%PDF-" {
+    return Err("save-failed: Only a PDF can be saved here.".to_string());
+  }
+  if bytes.len() > 25 * 1024 * 1024 {
+    return Err("too-large: That PDF is too large to save.".to_string());
+  }
+  let stem: String = file_name.chars().take(120)
+    .map(|c| if c.is_alphanumeric() || " -_().,".contains(c) { c } else { '_' })
+    .collect();
+  let stem = stem.trim_end_matches(".pdf").trim_matches(|c: char| c == '.' || c == ' ').to_string();
+  let stem = if stem.is_empty() { "letter".to_string() } else { stem };
+  for attempt in 1..=200u32 {
+    let name = if attempt == 1 { format!("{stem}.pdf") } else { format!("{stem} ({attempt}).pdf") };
+    let target = dir.join(&name);
+    match fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+      Ok(mut file) => {
+        file.write_all(&bytes).map_err(|e| format!("save-failed: The PDF could not be saved: {e}"))?;
+        return Ok(target.to_string_lossy().to_string());
+      }
+      Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+      Err(e) => return Err(format!("save-failed: The PDF could not be saved there: {e}")),
+    }
+  }
+  Err("save-failed: Too many files with that name are already in the folder.".to_string())
+}
+
 // The Incoming scans folder: where the practice's scanners save letters for ClinFlow to read in the background. The person chooses it once with the system folder picker
 // (kind "incoming", kept with the two Docman folders). The web page can only name a file in it by its bare name, never a path, so it cannot reach anywhere else. ClinFlow never
 // deletes a scan: a finished one is moved into "ClinFlow done" and one it could not read into "ClinFlow problems", both inside the Incoming folder.
@@ -1051,6 +1139,14 @@ pub fn run() {
       choose_docman_folder,
       #[cfg(desktop)]
       save_docman_pdf,
+      #[cfg(desktop)]
+      anima_folder,
+      #[cfg(desktop)]
+      choose_anima_folder,
+      #[cfg(desktop)]
+      forget_anima_folder,
+      #[cfg(desktop)]
+      save_anima_pdf,
       #[cfg(desktop)]
       list_incoming_scans,
       #[cfg(desktop)]

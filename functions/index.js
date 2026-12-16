@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentCreated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const animaFunctions = require("./services/animaFunctions");
 const { defineSecret } = require("firebase-functions/params");
 const { getProvider, listProviders } = require("./providers/providerFactory");
 const { syncProvider } = require("./services/deviceSyncService");
@@ -150,6 +151,9 @@ async function requireDocumentIntake(request, kind = "auto") {
   }
   return profile;
 }
+
+// Send to Anima: the drop box for scanned letters and the work PC that saves them into the Anima folder (functions/services/animaFunctions.js)
+Object.assign(exports, animaFunctions({ db, onCall, onSchedule, HttpsError, assertSignedIn, getEffectiveCapabilities, hasCapability }));
 
 const DOCUMENT_INTAKE_DAILY_LIMIT = 60; // a few a day is normal; this only stops a runaway
 

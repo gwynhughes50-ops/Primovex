@@ -26,6 +26,7 @@ const ALL_DESTINATIONS = [
   { id: "concerns", label: "Concerns", path: "/governance/concerns", mobile: { path: "/governance/concerns" }, capability: "governance.read", phrases: ["concerns", "the concerns", "complaints", "listening to people"] },
   { id: "sars", label: "SARs", path: "/governance/sars", mobile: { path: "/governance/sars" }, capability: "governance.read", phrases: ["sars", "sar", "subject access requests", "subject access"] },
   { id: "significant-events", label: "Significant events", path: "/governance/significant-events", mobile: { path: "/governance/significant-events" }, phrases: ["significant events", "significant event"] },
+  { id: "send-to-anima", label: "Send to Anima", path: "/send-to-anima", mobile: { path: "/send-to-anima" }, capability: "anima.send", phrases: ["send to anima", "send a letter to anima", "scan a letter", "anima folder", "upload a letter to anima"] },
   { id: "assurance", label: "Audit and assurance", path: "/assurance", mobile: null, capability: "assurance.read", phrases: ["audit and assurance", "assurance calendar", "audit calendar", "desktop review", "health board action plan"] },
   { id: "reports", label: "Reports", path: "/reports", mobile: null, capability: "reports.read", phrases: ["reports", "report", "reporting"] },
   { id: "inspection", label: "the inspection pack", path: "/inspection", mobile: null, capability: "reports.inspection", phrases: ["inspection pack", "inspection report", "inspection evidence", "inspection summary"] },

@@ -55,6 +55,8 @@ import PermissionGate from "@/components/security/PermissionGate";
 import FirstRunSetupGate from "@/setup/FirstRunSetupGate";
 import DesktopSessionShell from "@/desktop/DesktopSessionShell";
 import DesktopAlertsHost from "@/desktop/alerts/DesktopAlertsHost";
+import DesktopAnimaHost from "@/desktop/anima/DesktopAnimaHost";
+import SendToAnima from "@/pages/SendToAnima";
 import MessageCardHost from "@/messaging/MessageCardHost";
 
 // A laptop's own QR label opened on a PC: the register, with that laptop open.
@@ -111,6 +113,7 @@ export default function DesktopApp() {
               <DesktopSessionShell>
                 <Layout />
                 <DesktopAlertsHost />
+                <DesktopAnimaHost />
                 <MessageCardHost />
               </DesktopSessionShell>
             </FirstRunSetupGate>
@@ -128,6 +131,7 @@ export default function DesktopApp() {
         <Route path="it-equipment" element={<PermissionGate anyOf={["itAssets.read", "itAssets.manage"]}><ITEquipment /></PermissionGate>} />
         <Route path="my-laptop" element={<MyLaptop />} />
         <Route path="add-document" element={<PermissionGate capability="documents.intake"><AddDocument /></PermissionGate>} />
+        <Route path="send-to-anima" element={<PermissionGate anyOf={["anima.send", "anima.deliver"]}><SendToAnima /></PermissionGate>} />
         <Route path="book-in-delivery" element={<PermissionGate capability="documents.deliveryNote"><BookInDelivery /></PermissionGate>} />
         <Route path="annual-leave" element={<AnnualLeave />} />
         <Route path="my-training" element={<MyTrainingPage />} />

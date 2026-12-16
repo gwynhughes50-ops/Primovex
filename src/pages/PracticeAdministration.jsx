@@ -344,6 +344,26 @@ export default function PracticeAdministration() {
   // who Clinician statements (a statement asked of a clinician for a concern, written from a link) is on for: off for everyone unless it has been deliberately turned on
   const statementsMode = moduleMode("statements", practice?.moduleToggles?.statements, user?.uid);
 
+  // who Send to Anima (letters scanned on a phone and saved into the folder Anima reads) is on for: off for everyone unless it has been deliberately turned on
+  const animaMode = moduleMode("anima", practice?.moduleToggles?.anima, user?.uid);
+  const setAnimaMode = async (mode) => {
+    if (!requireManage()) return;
+    beginAction();
+    try {
+      setBusy(true);
+      await savePracticeConfig(
+        { moduleToggles: { ...(practice?.moduleToggles || {}), anima: moduleToggleFor(mode, user?.uid, practice?.moduleToggles?.anima) } },
+        actor
+      );
+      setSuccess(mode === "everyone" ? "Send to Anima is on for everyone with permission to use it." : mode === "me" ? "Send to Anima is now on for you only." : "Send to Anima is now off for everyone.");
+    } catch (err) {
+      console.error(err);
+      setError(err?.message || "Failed to update module access.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // AI spelling and grammar help while writing a statement: its own switch, off unless turned on, because the words typed go to the AI service
   const statementAiOn = practice?.statementAiHelp === true;
   const setStatementAi = async (on) => {
@@ -824,6 +844,18 @@ export default function PracticeAdministration() {
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Who Document reading is on for">
                   {[["off", "Off for everyone"], ["me", "Only me"], ["everyone", "Everyone with access"]].map(([mode, label]) => (
                     <Button key={mode} variant={documentsMode === mode ? "default" : "outline"} aria-pressed={documentsMode === mode} disabled={busy || !canManage || documentsMode === mode} onClick={() => setDocumentsMode(mode)}>{label}</Button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-4 rounded-xl mt-card-strong border p-4 space-y-3">
+                <div>
+                  <div className="font-bold mt-text-primary">Send to Anima (letters scanned on a phone, saved into the Send to Anima folder)</div>
+                  <div className="text-xs mt-text-secondary" role="status">{animaMode === "everyone" ? "On for everyone with permission to use it" : animaMode === "me" ? "On for you only" : "Off for everyone, you included"}</div>
+                  <div className="text-xs mt-text-secondary mt-1">A letter is held in Primovex's cloud storage only until the work PC has saved it into the folder, and for 48 hours at the most. Turn it on for anyone but yourself only once the data protection paperwork is agreed.</div>
+                </div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Who Send to Anima is on for">
+                  {[["off", "Off for everyone"], ["me", "Only me"], ["everyone", "Everyone with access"]].map(([mode, label]) => (
+                    <Button key={mode} variant={animaMode === mode ? "default" : "outline"} aria-pressed={animaMode === mode} disabled={busy || !canManage || animaMode === mode} onClick={() => setAnimaMode(mode)}>{label}</Button>
                   ))}
                 </div>
               </div>

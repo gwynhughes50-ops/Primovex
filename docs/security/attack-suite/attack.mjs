@@ -2261,6 +2261,20 @@ async function main() {
     await assertFails(deleteDoc(doc(assureViewer, AI, "a-lead")));
     await assertFails(addDoc(collection(assureViewer, AE), aEvent("assureview-uid")));
   });
+  await check("The Practice Manager and an administrator CAN delete an item; someone with only assurance.read, the item's owner and its deputy CANNOT", async () => {
+    await assertFails(deleteDoc(doc(assureViewer, AI, "a-lead")));
+    await assertFails(deleteDoc(doc(assureLead, AI, "a-lead")));
+    await assertFails(deleteDoc(doc(assureDeputy, AI, "a-lead")));
+    await assertSucceeds(setDoc(doc(pm, AI, "a-gone-1"), aItem({ memberUids: [] })));
+    await assertSucceeds(deleteDoc(doc(pm, AI, "a-gone-1")));
+    await assertSucceeds(setDoc(doc(admin, AI, "a-gone-2"), aItem({ memberUids: [] })));
+    await assertSucceeds(deleteDoc(doc(admin, AI, "a-gone-2")));
+  });
+  await check("The Practice Manager's delete leaves its history line behind, and history lines themselves still CANNOT be removed", async () => {
+    await assertSucceeds(addDoc(collection(pm, AE), aEvent("pm-uid", { itemId: "a-gone-1", type: "deleted", text: "deleted" })));
+    await assertFails(deleteDoc(doc(pm, AE, "ae-seed")));
+    await assertFails(deleteDoc(doc(admin, AE, "ae-seed")));
+  });
   await check("The owner and the deputy CAN see their own item (a query for their items), and CAN record a review on it with its history line", async () => {
     for (const [who, uid] of [[assureLead, "assurelead-uid"], [assureDeputy, "assuredep-uid"]]) {
       await assertSucceeds(getDocs(query(collection(who, AI), where("memberUids", "array-contains", uid))));
@@ -2294,9 +2308,9 @@ async function main() {
       await assertFails(getDocs(collection(who, AR)));
     }
   });
-  await check("Only an administrator CAN delete an item: not the Practice Manager", async () => {
-    await assertFails(deleteDoc(doc(pm, AI, "a-new-1")));
-    await assertSucceeds(deleteDoc(doc(admin, AI, "a-new-1")));
+  await check("Nobody without assurance.manage (or admin) CAN delete an item, a reader included", async () => {
+    await assertFails(deleteDoc(doc(assureViewer, AI, "a-new-1")));
+    await assertSucceeds(deleteDoc(doc(pm, AI, "a-new-1")));
   });
   await check("A line in an item's history CAN only be added as yourself, as a manager or as the owner or deputy recording a review of their own item, and is never edited or removed", async () => {
     await assertSucceeds(addDoc(collection(pm, AE), aEvent("pm-uid", { type: "edited" })));
@@ -2316,6 +2330,29 @@ async function main() {
     await assertFails(addDoc(collection(assureLead, AR), aReport("assurelead-uid")));
     await assertSucceeds(getDocs(collection(assureViewer, AR)));
     await assertFails(getDocs(collection(assureLead, AR)));
+  });
+
+  console.log("\n=== 31d. Send to Anima drop box (anima_drop and anima_dropbox/): closed to every signed-in person, only the Cloud Functions reach it ===");
+  const animaPm = testEnv.authenticatedContext("pm-uid").storage();
+  await seed(async (db) => { await setDoc(doc(db, "anima_drop", "letter-1"), { status: "waiting", pages: 2, createdByUid: "pm-uid", createdByName: "Gwyn" }); });
+  await check("Nobody can read the drop box log from the app, not the Practice Manager, an administrator or the person who sent the letter", async () => {
+    for (const who of [pm, admin, reception, nurse]) { await assertFails(getDoc(doc(who, "anima_drop", "letter-1"))); await assertFails(getDocs(collection(who, "anima_drop"))); }
+    await assertFails(getDocs(query(collection(pm, "anima_drop"), where("createdByUid", "==", "pm-uid"))));
+  });
+  await check("Nobody can write, change or delete a letter's record from the app (marking one delivered is for the Cloud Functions alone)", async () => {
+    for (const who of [pm, admin]) {
+      await assertFails(setDoc(doc(who, "anima_drop", "forged"), { status: "delivered", pages: 1 }));
+      await assertFails(updateDoc(doc(who, "anima_drop", "letter-1"), { status: "delivered" }));
+      await assertFails(deleteDoc(doc(who, "anima_drop", "letter-1")));
+    }
+  });
+  await check("Nobody can upload, read or delete a held letter in Storage directly, not the Practice Manager, an administrator, or someone signed out", async () => {
+    const pdfBytes = new TextEncoder().encode("%PDF-1.4 a letter");
+    for (const storage of [animaPm, adminStorage, anonStorage]) {
+      await assertFails(uploadBytes(ref(storage, "anima_dropbox/letter-1.pdf"), pdfBytes, { contentType: "application/pdf" }));
+      await assertFails(getBytes(ref(storage, "anima_dropbox/letter-1.pdf")));
+      await assertFails(deleteObject(ref(storage, "anima_dropbox/letter-1.pdf")));
+    }
   });
 
   console.log("\n=== 32. Fridge readings: archive with a reason, never delete (temperature_logs) ===");

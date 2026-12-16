@@ -324,6 +324,23 @@ export const HELP_ARTICLES = [
     open: { label: "Open Audit and assurance", route: "/assurance" },
   },
   {
+    id: "send-to-anima",
+    title: "Scan a letter and send it to Anima",
+    topic: "Documents",
+    asks: ["how do i send a letter to anima", "scan a letter to anima", "upload a document to anima from my phone", "photograph a letter for anima", "set up the send to anima folder"],
+    keywords: ["anima", "letter", "scan", "photo", "send", "folder", "upload", "document"],
+    needs: "anima.send",
+    where: "phone",
+    steps: [
+      "On your phone open Send to Anima and press \"Scan the first page\". Lay the letter flat in good light and fit all four corners inside the guide lines, then press the round button.",
+      "Check the page can be read and press \"Use this page\" (or Retake). Scan any more pages the same way, then press Done.",
+      "Press \"Send this letter\" and confirm. The pages go as one PDF. Nothing is kept on your phone.",
+      "The work PC saves the letter into the Send to Anima folder on the shared drive within a minute or two, where Anima reads it. Recent letters on the same screen show where each one has got to.",
+      "Set-up, once, on the work PC that stays on and signed in to the desktop app: open Send to Anima, choose the folder, and send a test page into a test folder first. The practice's Send to Anima switch must be on (Practice Admin > Module Access).",
+    ],
+    open: { label: "Open Send to Anima", route: "/send-to-anima" },
+  },
+  {
     id: "record-assurance-review",
     title: "Record a review on the audit and assurance calendar",
     topic: "Governance",

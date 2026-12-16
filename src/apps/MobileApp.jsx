@@ -16,6 +16,7 @@ import PatLanding from "@/mobile/pat/PatLanding";
 import MobileRota from "@/mobile/MobileRota";
 import MobileSarsToChase from "@/mobile/MobileSarsToChase";
 import MobileAddDocument from "@/mobile/MobileAddDocument";
+import MobileSendToAnima from "@/mobile/MobileSendToAnima";
 import MobileBookInDelivery from "@/mobile/MobileBookInDelivery";
 import MobileBootSplash from "@/mobile/auth/MobileBootSplash";
 import MobileAccountLogin from "@/mobile/auth/MobileAccountLogin";
@@ -145,6 +146,16 @@ function MobileAddDocumentRoute() {
   return <MobileSessionShell><MobileAddDocument /></MobileSessionShell>;
 }
 
+function MobileSendToAnimaRoute() {
+  const { user, loading, can, profile } = useAuth();
+  if (loading) return <MobileBootSplash message="Opening Send to Anima" />;
+  if (!user) return <MobileAccountLogin />;
+  if (profile?.mustChangePassword === true) return <MustChangePassword />;
+  if (!can("mobile.access") || !can("anima.send")) return <MobileAccessDenied />;
+  // Behind the session lock: a letter is being scanned and sent.
+  return <MobileSessionShell><MobileSendToAnima /></MobileSessionShell>;
+}
+
 function MobileBookInDeliveryRoute() {
   const { user, loading, can, profile } = useAuth();
   if (loading) return <MobileBootSplash message="Opening Book in a delivery" />;
@@ -179,6 +190,7 @@ export default function MobileApp() {
       <Route path="/my-rota" element={<MobileRotaRoute />} />
       <Route path="/reception-rota" element={<MobileRotaRoute coordinator />} />
       <Route path="/add-document" element={<MobileAddDocumentRoute />} />
+      <Route path="/send-to-anima" element={<MobileSendToAnimaRoute />} />
       <Route path="/book-in-delivery" element={<MobileBookInDeliveryRoute />} />
       <Route path="/governance/significant-events" element={<MobileSignificantEventsRoute />} />
       <Route path="/spaces" element={<MobileBootController initialTab="sense" />} />

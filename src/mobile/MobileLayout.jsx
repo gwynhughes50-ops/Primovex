@@ -395,6 +395,9 @@ export default function MobileLayout({ initialTab = "home" }) {
       case "add-document":
         navigate("/add-document");
         break;
+      case "send-to-anima":
+        navigate("/send-to-anima");
+        break;
       case "book-in-delivery":
         navigate("/book-in-delivery");
         break;

@@ -57,6 +57,10 @@ export const CAPABILITIES = {
   documents: {
     intake: "documents.intake",
   },
+  anima: {
+    send: "anima.send",
+    deliver: "anima.deliver",
+  },
   compliance: {
     read: "compliance.read",
     write: "compliance.write",
@@ -212,6 +216,8 @@ export const CAPABILITY_CATALOG = [
   { id: "temperature.resolveIncident", label: "Resolve temperature incidents", group: "Compliance" },
   { id: "temperature.archive", label: "Archive fridge temperature readings (with a reason)", group: "Compliance" },
   { id: "documents.intake", label: "Add documents by dropping them in (the AI reads certificates and safety data sheets into the registers; you check before saving)", group: "Compliance" },
+  { id: "anima.send", label: "Send to Anima: scan a letter on a phone or computer and send it to be saved in the Send to Anima folder (while the practice's Send to Anima switch is on)", group: "Compliance" },
+  { id: "anima.deliver", label: "Send to Anima: this computer saves the waiting letters into the Send to Anima folder (the work PC that stays signed in to the desktop app)", group: "Compliance" },
   { id: "documents.deliveryNote", label: "Read in a delivery note and book the stock in (given automatically to anyone who can change stock, while Document reading is switched on for them)", group: "Inventory" },
   { id: "compliance.read", label: "View compliance", group: "Compliance" },
   { id: "compliance.write", label: "Update compliance", group: "Compliance" },
@@ -275,6 +281,8 @@ export const ROLE_TEMPLATES = {
     "assurance.manage",
     "temperature.archive",
     "documents.intake",
+    "anima.send",
+    "anima.deliver",
     "clinflow.read",
     "clinflow.capture",
     "clinflow.workflow",
