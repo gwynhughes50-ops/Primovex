@@ -147,6 +147,11 @@ export function buildRetire({ item, today = dayKey(), actor = {} } = {}) {
   return { patch: { active: false, retiredOn: today }, event: line(item, "retired", `${item.title} taken off the calendar`, today, actor) };
 }
 
+// Deleting an item takes it off the calendar for good. Its history lines stay (they are never removed), and one more is added saying who deleted it and when.
+export function buildDelete({ item, today = dayKey(), actor = {} } = {}) {
+  return { event: line(item, "deleted", `${item.title} deleted from the calendar`, today, actor) };
+}
+
 // ---- reading the calendar ----
 export function dueState(item, today = dayKey()) {
   if (!item || item.active === false) return { state: "none", days: null };

@@ -6,7 +6,7 @@ import { listStaffDirectory } from "@/services/staffDirectoryService";
 import {
   AREAS, DIRECTION, FREQUENCY, STATE_WORDS, TEMPLATES, TREND_WORDS, UNIT_NAMES, dayKey, dueState, figureText, filterItems, sortItems, summarise, trend, ukDay,
 } from "@/modules/assurance/assurance";
-import { addItems, editItem, recordReport, recordReview, retireItem, subscribeEvents, subscribeItems, subscribeReports } from "@/modules/assurance/assuranceService";
+import { addItems, deleteItem, editItem, recordReport, recordReview, retireItem, subscribeEvents, subscribeItems, subscribeReports } from "@/modules/assurance/assuranceService";
 import { printAssuranceReport } from "@/modules/assurance/assuranceReport";
 import ReadDocumentPanel from "@/modules/assurance/ReadDocumentPanel";
 import { BUTTON, FIELD, Label, PRIMARY, PersonSelect } from "@/modules/assurance/assuranceUi";
@@ -116,6 +116,12 @@ function EditForm({ item, staff, actor, names, onDone }) {
 
 function ItemCard({ item, today, who, staff, actor, names, canManage, onNotice }) {
   const [panel, setPanel] = useState(""); // "" | "review" | "edit" | "history"
+  const [deleting, setDeleting] = useState(false);
+  const [deleteProblem, setDeleteProblem] = useState("");
+  async function remove() {
+    setDeleteProblem("");
+    try { await deleteItem({ item, actor }); onNotice(`${item.title} deleted.`); } catch (e) { setDeleteProblem(e?.message || "That could not be deleted."); }
+  }
   const state = dueState(item, today);
   const direction = trend(item);
   const close = (message) => { setPanel(""); if (message) onNotice(message); };
@@ -150,7 +156,15 @@ function ItemCard({ item, today, who, staff, actor, names, canManage, onNotice }
         <button type="button" className={PRIMARY} onClick={() => setPanel(panel === "review" ? "" : "review")}>Record a review</button>
         <button type="button" className={BUTTON} onClick={() => setPanel(panel === "history" ? "" : "history")}>History</button>
         {canManage && <button type="button" className={BUTTON} onClick={() => setPanel(panel === "edit" ? "" : "edit")}>Change details</button>}
+        {canManage && <button type="button" className={`${BUTTON} text-rose-700`} onClick={() => setDeleting(true)}>Delete</button>}
       </div>
+      {deleting && (
+        <div className="mt-2 space-y-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm" role="alertdialog" aria-label={`Delete ${item.title}`}>
+          <p>Delete <b>{item.title}</b> from the calendar? This cannot be undone. Its history is kept in the audit trail, with a line saying who deleted it. To keep it but stop it showing, use Change details, then Take it off the calendar.</p>
+          {deleteProblem && <p className="text-rose-600" role="alert">{deleteProblem}</p>}
+          <div className="flex gap-2"><button type="button" className={`${BUTTON} text-rose-700`} onClick={remove}>Yes, delete it</button><button type="button" className={BUTTON} onClick={() => { setDeleting(false); setDeleteProblem(""); }}>Cancel</button></div>
+        </div>
+      )}
       {panel === "review" && <ReviewForm item={item} actor={actor} names={names} onDone={close} />}
       {panel === "edit" && <EditForm item={item} staff={staff} actor={actor} names={names} onDone={close} />}
       {panel === "history" && <History item={item} who={who} />}

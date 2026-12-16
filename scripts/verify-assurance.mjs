@@ -2,7 +2,7 @@
 // baseline, how overdue and due soon are worked out, better and worse against the baseline, who sees what, the quarterly report, and that a patient's details are refused.
 import assert from "node:assert/strict";
 import {
-  TEMPLATES, addMonths, buildEditItem, buildNewItem, buildReportRecord, buildReview, buildRetire, dueState, filterItems, figureText, mineOf, quarterOf, reportRows, sortItems, summarise, trend,
+  TEMPLATES, addMonths, buildDelete, buildEditItem, buildNewItem, buildReportRecord, buildReview, buildRetire, dueState, filterItems, figureText, mineOf, quarterOf, reportRows, sortItems, summarise, trend,
 } from "../src/modules/assurance/assurance.js";
 import { applyPlan, mergeCriteria, reviewRows, sampleActionPlan } from "../src/modules/assurance/actionPlan.js";
 import { criteriaLines } from "../src/modules/assurance/assurance.js";
@@ -111,6 +111,9 @@ t("the list is most urgent first, a lead sees only their own items, and the coun
   assert.deepEqual(filterItems(made, { uid: "u2" }, TODAY).map((x) => x.id), ["i0", "i3"]);
   const retired = buildRetire({ item: made[0], today: TODAY, actor });
   assert.equal(retired.patch.active, false); assert.equal(summarise([{ ...made[0], ...retired.patch }], TODAY).total, 0);
+  const deleted = buildDelete({ item: made[0], today: TODAY, actor });
+  assert.equal(deleted.event.type, "deleted"); assert.equal(deleted.event.itemId, made[0].id); assert.ok(deleted.event.itemTitle && deleted.event.byUid, "the history line says what and who");
+  assert.equal(deleted.patch, undefined, "deleting writes a line, not a change to the item");
 });
 
 t("the quarterly report lists every item with its figures, and what is kept is only the counts", () => {

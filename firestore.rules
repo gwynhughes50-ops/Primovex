@@ -787,7 +787,7 @@ match /subject_access_requests/{requestId} {
         || (onAssuranceItem(resource.data)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["lastReviewedOn", "lastFigure", "lastNote", "nextDueOn", "reviews", "evidenceWhere", "baselineFigure", "baselineOn", "updatedAt"])
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["baselineFigure", "baselineOn"]) || resource.data.get("baselineFigure", null) == null)));
-      allow delete: if isAdmin();
+      allow delete: if signedIn() && assuranceManager();
     }
 
     // One line for everything that happens to an item: never edited or removed, and only ever recorded as yourself.

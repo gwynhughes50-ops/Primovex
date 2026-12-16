@@ -3,7 +3,7 @@ import { db } from "@/lib/firebase";
 import { isSafeSyntheticMode } from "@/config/platformMode";
 import { recordAudit } from "@/modules/audit/recordAudit";
 import { assuranceEvent } from "@/modules/audit/auditEvents";
-import { buildEditItem, buildNewItem, buildReportRecord, buildRetire, buildReview, dayKey } from "./assurance";
+import { buildDelete, buildEditItem, buildNewItem, buildReportRecord, buildRetire, buildReview, dayKey } from "./assurance";
 
 // Reading and writing the audit and assurance calendar. assurance_items is the calendar (one record per thing to keep watching); assurance_events is a line for everything that happens to one, never edited;
 // assurance_reports shows a quarterly report was made. Every change is one write of the record and its history line together. (Rules: firestore.rules, "AUDIT AND ASSURANCE CALENDAR".)
@@ -69,6 +69,23 @@ async function apply(item, { patch, event }, actor) {
 
 export const recordReview = ({ item, reviewedOn, figure, note, evidenceWhere, actor, names }) => apply(item, buildReview({ item, reviewedOn, figure, note, evidenceWhere, today: dayKey(), actor: who(actor), names }), actor);
 export const editItem = ({ item, changes, actor, names }) => apply(item, buildEditItem({ item, changes, today: dayKey(), actor: who(actor), names }), actor);
+// Delete an item for good. The "deleted" history line is written first, in the same batch, so the record of who did it outlives the item.
+export async function deleteItem({ item, actor }) {
+  const me = who(actor);
+  const { event } = buildDelete({ item, today: dayKey(), actor: me });
+  if (isSafeSyntheticMode()) {
+    const d = readDemo();
+    d.items = d.items.filter((i) => i.id !== item.id);
+    d.events.push({ ...event, id: demoId(), itemId: item.id, byUid: me.uid, byName: me.displayName, createdMs: Date.now() });
+    writeDemo(d);
+    return;
+  }
+  const batch = writeBatch(db);
+  batch.set(doc(collection(db, EVENTS)), eventDoc({ ...event, itemId: item.id }, me));
+  batch.delete(doc(db, ITEMS, item.id));
+  await batch.commit();
+  recordAudit(assuranceEvent("deleted", { itemId: item.id, title: item.title, summary: event.text }));
+}
 export const retireItem = ({ item, actor }) => apply(item, buildRetire({ item, today: dayKey(), actor: who(actor) }), actor);
 
 // One item or several (the Health Board's list in one go). Each input carries its own owner and deputy.
