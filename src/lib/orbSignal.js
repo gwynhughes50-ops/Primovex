@@ -8,6 +8,7 @@
 // "Newly" means more than when the orb was last acknowledged (opened). Things getting
 // better never make it pulse, and quietly lower the bar so a later recurrence is noticed.
 
+import { sarDue } from "../modules/governance/sarClock.js";
 export const SCORE_DROP = 10;
 
 const toDate = (value) => {
@@ -23,7 +24,7 @@ export function overdueSarCount(sars = [], now = new Date()) {
   today.setHours(0, 0, 0, 0);
   return sars.filter((sar) => {
     if (["sent", "archived"].includes(sar?.status) || (sar?.status === "completed" && sar?.awaitingSend !== true)) return false;
-    const due = toDate(sar?.dueDate || sar?.due_date);
+    const due = toDate(sarDue(sar, now));
     if (!due) return false;
     const day = new Date(due);
     day.setHours(0, 0, 0, 0);

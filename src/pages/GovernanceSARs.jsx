@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { identityLabel, identityProblems } from "@/modules/governance/patientIdentity";
 import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, isAwaitingResponse, isAwaitingSend, isDone, localDay, sortSars } from "@/modules/governance/sarRegister";
 import SarAwaitingPanel from "@/modules/governance/components/SarAwaitingPanel";
+import { clockStopped, sarDue } from "@/modules/governance/sarClock";
 import { db } from "@/lib/firebase";
 import { listStaffDirectory } from "@/services/staffDirectoryService";
 import { useAuth } from "@/contexts/AuthContext";
@@ -143,9 +144,9 @@ function countMetrics(rows) {
   const now = new Date();
   const openRows = rows.filter((r) => !isDone(r));
   const completed = rows.filter((r) => isDone(r) && r.status !== SAR_STATUSES.archived);
-  const overdue = openRows.filter((r) => (daysUntilDate(r.dueDate, now) ?? 999) < 0);
+  const overdue = openRows.filter((r) => (daysUntilDate(sarDue(r, now), now) ?? 999) < 0);
   const dueWeek = openRows.filter((r) => {
-    const days = daysUntilDate(r.dueDate, now);
+    const days = daysUntilDate(sarDue(r, now), now);
     return days !== null && days >= 0 && days <= 7;
   });
   const urgent = openRows.filter((r) => !!r.urgent);
@@ -600,7 +601,7 @@ export function SarDetailPanel({ sar, actor, isTeam, canDelete, chase, onChased,
             ) : (<>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <div><span className="text-slate-500">Received</span><div className="font-semibold text-white">{formatDisplayDate(sar.receivedDate)}</div></div>
-              <div><span className="text-slate-500">Due</span><div className="font-semibold text-white">{formatDisplayDate(sar.dueDate)}</div></div>
+              <div><span className="text-slate-500">Due</span><div className="font-semibold text-white">{formatDisplayDate(sarDue(sar))}{clockStopped(sar) ? <span className="ml-1 text-xs font-normal text-sky-300">clock stopped</span> : null}</div></div>
               {sar.completedAt && <div><span className="text-slate-500">Completed</span><div className="font-semibold text-white">{formatDisplayDate(sar.completedAt)}{sar.completedByName ? ` · ${sar.completedByName}` : ""}</div></div>}
               {sar.sentAt && <div><span className="text-slate-500">Sent</span><div className="font-semibold text-white">{formatDisplayDate(sar.sentAt)}{sar.sentByName ? ` · ${sar.sentByName}` : ""}</div></div>}
               <div><span className="text-slate-500">Requested by</span><div className="font-semibold text-white">{(() => { const r = getRequestedByDisplay(sar); return r.tag ? `${r.label} (${r.tag.toLowerCase()})` : r.label; })()}</div></div>
@@ -811,7 +812,7 @@ export default function GovernanceSARs() {
     const term = search.trim().toLowerCase();
     return sortSars(rows, sort).filter((sar) => {
       const status = sar.status || SAR_STATUSES.new;
-      const days = daysUntilDate(sar.dueDate);
+      const days = daysUntilDate(sarDue(sar));
       const completed = isDone(sar);
       if (yearFilter !== "all" && String(sarYear(sar)) !== yearFilter) return false;
       if (filter === "open" && completed) return false;
@@ -966,7 +967,7 @@ export default function GovernanceSARs() {
                       </td>
                       <td className="py-3 pr-3">{sar.requestTypeLabel || getRequestTypeLabel(sar.requestType)}</td>
                       <td className="py-3 pr-3">{sar.assignedToName || "Unassigned"}</td>
-                      <td className="py-3 pr-3">{formatDisplayDate(sar.dueDate)}</td>
+                      <td className="py-3 pr-3">{formatDisplayDate(sarDue(sar))}{clockStopped(sar) ? <span className="ml-1 text-xs text-sky-300">(clock stopped)</span> : null}</td>
                       <td className={`py-3 pr-3 font-semibold ${tone.className}`}>{tone.label}</td>
                       <td className="py-3 pr-3">{sar.completedAt && [SAR_STATUSES.completed, SAR_STATUSES.sent, SAR_STATUSES.archived].includes(sar.status) ? formatDisplayDate(sar.completedAt) : "—"}</td>
                       <td className="py-3 pr-3 whitespace-nowrap"><StatusBadge className="whitespace-nowrap" status={getSarStatusBadge(sar.status)}>{sarStatusLabel(sar)}</StatusBadge></td>

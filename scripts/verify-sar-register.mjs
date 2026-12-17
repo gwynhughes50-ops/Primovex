@@ -1,6 +1,7 @@
 // SAR register: spotting the same request entered twice (same EMIS number, today), the completion date, and sorting by due date, days left or completion date either way round.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { PAUSING_REASONS, clockFrom, clockStopped, clockWords, daysStopped, pausesClock, resumePlan, sarDue } from "../src/modules/governance/sarClock.js";
 import { AWAITING, ASK_REASONS, SORT_KEYS, askProblem, awaitingPlan, awaitingText, isAwaitingResponse, leavingAwaiting, waitingDays, completionProblem, dayAtNoon, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, normaliseEmis, sortSars, sortValue, sortWords } from "../src/modules/governance/sarRegister.js";
 
 let n = 0;
@@ -194,8 +195,8 @@ t("asking: a real day, not in the future, not before the request came in; the st
   assert.match(askProblem({ askedOn: "2026-10-30", receivedDate: "2026-11-01", today: "2026-11-16" }), /before the request was received/);
   assert.equal(askProblem({ askedOn: "2026-11-05", receivedDate: "2026-11-01", today: "2026-11-16" }), "");
   const first = awaitingPlan({ before: sar(1, { status: "quality_check" }), askedOn: "2026-11-05", reasons: ["identity", "bogus"], today: "2026-11-16" });
-  assert.deepEqual(first.set, { awaitingAskedOn: "2026-11-05", awaitingReasons: ["identity"], awaitingRounds: 1, awaitingFromStatus: "quality_check" });
-  assert.match(first.activity.message, /Asked for proof of identity on 05\/11\/2026.*due date has not changed/);
+  assert.deepEqual(first.set, { awaitingAskedOn: "2026-11-05", awaitingReasons: ["identity"], awaitingRounds: 1, awaitingClockFrom: "2026-11-05", awaitingFromStatus: "quality_check" });
+  assert.match(first.activity.message, /Asked for proof of identity on 05\/11\/2026.*time limit is stopped from 05\/11\/2026/);
   const again = awaitingPlan({ before: sar(1, { status: AWAITING, ...first.set }), askedOn: "2026-11-12", reasons: [], today: "2026-11-16" });
   assert.equal(again.set.awaitingRounds, 2); assert.equal(again.set.awaitingFromStatus, "quality_check", "asking again does not forget where it came from");
   assert.match(again.activity.message, /Asked again \(second time\) for more information on 12\/11\/2026/);
@@ -219,12 +220,71 @@ t("the service and both screens wire the stage in: it sits before Completed, kee
   const phone = readFileSync(new URL("../src/mobile/MobileGovernanceSARs.jsx", import.meta.url), "utf8");
   assert.ok(service.indexOf("awaiting_response:") < service.indexOf("completed:"), "listed before Completed");
   assert.match(service, /status === SAR_STATUSES\.awaiting_response\) \{[\s\S]*?awaitingPlan\([\s\S]*?\} else \{\s*for \(const key of AWAIT_FIELDS\) updates\[key\] = deleteField\(\);/);
-  assert.doesNotMatch(service.slice(service.indexOf("export async function updateSarStatus")), /dueDate/, "the due date is never touched");
+  const update = service.slice(service.indexOf("export async function updateSarStatus"));
+  assert.ok(!/dueDate/.test(update.slice(0, update.indexOf("resume = resumePlan("))), "asking never touches the due date: it moves only when the reply is recorded");
+  assert.match(update, /resume = resumePlan\(\{ before, receivedOn: options\.receivedOn \|\| "", today: localDay\(new Date\(\)\) \}\);\s*if \(resume\?\.newDue\) \{\s*updates\.dueDate = Timestamp\.fromDate\(resume\.newDue\);/, "the days waited are added to the due date, and kept");
   for (const screen of [desk, phone]) { assert.match(screen, /SarAwaitingPanel/); assert.match(screen, /before: sar/); }
   assert.match(desk, /SAR_STATUSES\.quality_check, SAR_STATUSES\.awaiting_response, SAR_STATUSES\.completed/);
   const functionsDue = readFileSync(new URL("../functions/services/dueNotificationService.js", import.meta.url), "utf8");
-  assert.match(functionsDue, /SAR_OPEN = \[[^\]]*"awaiting_response"/, "due and overdue reminders carry on while it waits");
+  assert.match(functionsDue, /SAR_OPEN = \[[^\]]*"awaiting_response"/, "it is still read, so a SAR waiting on something that does not stop the clock is chased");
+  assert.match(functionsDue, /if \(clockStopped\(sar\)\) return \[\];/, "but one whose clock is stopped is not reminded about");
   assert.match(readFileSync(new URL("../src/desktop/alerts/DesktopAlertsHost.jsx", import.meta.url), "utf8"), /OPEN_SAR_STATUSES = \[[^\]]*awaiting_response/);
+});
+
+// ---- the clock ----
+t("the clock stops only for proof of identity, proof of authority or what is wanted (the ICO's rule), not for anything else", () => {
+  assert.deepEqual(PAUSING_REASONS, ["identity", "authority", "clarify"]);
+  assert.equal(pausesClock(["other"]), false); assert.equal(pausesClock([]), false); assert.equal(pausesClock(["other", "clarify"]), true);
+  const none = awaitingPlan({ before: sar(1, { status: "in_progress" }), askedOn: "2026-11-05", reasons: ["other"], today: "2026-11-16" });
+  assert.equal(none.set.awaitingClockFrom, undefined); assert.match(none.activity.message, /does not stop the time limit/);
+  const waitingOther = sar(1, { status: AWAITING, ...none.set });
+  assert.equal(clockStopped(waitingOther), false); assert.equal(sarDue(waitingOther, NOW), waitingOther.dueDate, "the stored date, untouched");
+});
+
+t("the days stopped are counted as the ICO does: the day asked to the day the reply arrived, a same-day reply is one day", () => {
+  assert.equal(daysStopped("2026-05-15", "2026-05-18"), 4, "the ICO's own example: asked 15 May, received 18 May, the deadline moves 4 days");
+  assert.equal(daysStopped("2026-07-02", "2026-07-02"), 1, "asked and answered the same day: one day, not none");
+  assert.equal(daysStopped("2026-12-30", "2027-01-02"), 4, "across the new year");
+  assert.equal(daysStopped("", "2026-05-18"), 0);
+});
+
+t("while the clock is stopped the due date moves a day for each day waited, so the SAR is never overdue because of the wait", () => {
+  const waiting = sar(2, { status: AWAITING, awaitingAskedOn: "2026-11-10", awaitingReasons: ["identity"], awaitingClockFrom: "2026-11-10", dueDate: at(2026, 11, 14) });
+  assert.equal(clockStopped(waiting), true);
+  const day = (d) => sarDue(waiting, d).getDate();
+  assert.equal(day(new Date(2026, 10, 10, 9)), 15, "asked today: one day stopped, due 14th becomes 15th");
+  assert.equal(day(new Date(2026, 10, 16, 15)), 21, "seven days stopped (10th to 16th inclusive): the 14th has become the 21st");
+  assert.equal(sortValue(waiting, "daysLeft", new Date(2026, 10, 16)), 5, "still 5 days left, not overdue by 2");
+  assert.equal(sortValue(waiting, "daysLeft", new Date(2026, 10, 16)), sortValue(waiting, "daysLeft", new Date(2026, 10, 12)), "the days left do not shrink while it waits");
+  assert.match(clockWords(waiting, NOW), /clock is stopped \(since 10\/11\/2026, 7 days so far\)/);
+  const legacy = { ...waiting }; delete legacy.awaitingClockFrom; assert.equal(clockFrom(legacy), "2026-11-10", "a SAR waiting from before the clock was added uses its day asked");
+  assert.equal(clockFrom(sar(3, { status: "in_progress", awaitingClockFrom: "2026-11-10" })), "", "only while awaiting");
+});
+
+t("asking again does not restart the clock, and recording the reply saves the new due date and says how it moved", () => {
+  const first = awaitingPlan({ before: sar(1, { status: "in_progress" }), askedOn: "2026-11-05", reasons: ["identity"], today: "2026-11-16" });
+  const again = awaitingPlan({ before: sar(1, { status: AWAITING, ...first.set }), askedOn: "2026-11-12", reasons: ["other"], today: "2026-11-16" });
+  assert.equal(again.set.awaitingClockFrom, "2026-11-05", "still stopped from the first day");
+  const waiting = sar(1, { status: AWAITING, ...first.set, dueDate: at(2026, 11, 29) });
+  const plan = resumePlan({ before: waiting, receivedOn: "2026-11-09", today: "2026-11-16" });
+  assert.equal(plan.days, 5); assert.equal(plan.newDue.getDate(), 4); assert.equal(plan.newDue.getMonth(), 11, "29 November plus 5 days is 4 December");
+  assert.match(plan.message, /stopped for 5 days \(05\/11\/2026 to 09\/11\/2026\)\. The due date moved from 29\/11\/2026 to 04\/12\/2026/);
+  assert.equal(resumePlan({ before: waiting, today: "2026-11-16" }).days, 12, "left out: the reply is taken as today");
+  assert.equal(resumePlan({ before: sar(1, { status: AWAITING, awaitingAskedOn: "2026-11-05", awaitingReasons: ["other"] }), today: "2026-11-16" }), null, "nothing to move when the clock was running");
+  assert.throws(() => resumePlan({ before: waiting, receivedOn: "2026-11-17", today: "2026-11-16" }), /in the future/);
+  assert.throws(() => resumePlan({ before: waiting, receivedOn: "2026-11-01", today: "2026-11-16" }), /before the requester was asked/);
+  assert.throws(() => resumePlan({ before: waiting, receivedOn: "soon", today: "2026-11-16" }), /Give the day/);
+});
+
+t("the screens and the reminders use the clock, and the panel tells the team the rule", () => {
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const panel = read("src/modules/governance/components/SarAwaitingPanel.jsx");
+  assert.match(panel, /Reply arrived on/); assert.match(panel, /receivedOn \}\)|receivedOn }/);
+  assert.match(panel, /Only ask for what you genuinely need, and ask as soon as you can/); assert.match(panel, /does not stop the time limit/);
+  for (const path of ["src/pages/GovernanceSARs.jsx", "src/mobile/MobileGovernanceSARs.jsx"]) assert.match(read(path), /sarDue\(/, `${path} shows the clock-aware due date`);
+  assert.match(read("src/desktop/alerts/alertRules.js"), /if \(clockStopped\(sar\)\) return null;/, "no corner alert for a stopped SAR");
+  assert.match(read("src/modules/governance/services/sarService.js"), /label: "Clock stopped"/);
+  for (const path of ["functions/services/sarReminderService.js", "functions/services/notificationService.js"]) assert.match(read(path), /sarDue\(/);
 });
 
 console.log(`\n${n} checks passed`);

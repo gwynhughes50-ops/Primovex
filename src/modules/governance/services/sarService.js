@@ -20,6 +20,7 @@ import { httpsCallable } from "firebase/functions";
 import { db, functions } from "@/lib/firebase";
 import { writeAuditEvent } from "@/core/identity/auditService";
 import { identityFields } from "@/modules/governance/patientIdentity";
+import { clockStopped, resumePlan, sarDue } from "@/modules/governance/sarClock";
 import { AWAIT_FIELDS, awaitingPlan, awaitingText, completionProblem, dayAtNoon, isAwaitingResponse, isAwaitingSend, isDone, leavingAwaiting, localDay } from "@/modules/governance/sarRegister";
 
 export const SAR_COLLECTION = "governance_sars";
@@ -181,7 +182,8 @@ export function getSarDeadlineTone(sar, now = new Date()) {
     return { label: sar?.status === SAR_STATUSES.sent ? "Sent" : "Completed", status: "success", className: "text-emerald-200" };
   }
 
-  const days = daysUntilDate(sar?.dueDate || sar?.due_date, now);
+  if (clockStopped(sar)) return { label: "Clock stopped", status: "info", className: "text-sky-200" };
+  const days = daysUntilDate(sarDue(sar, now), now);
   if (days === null) return { label: "No due date", status: "info", className: "text-slate-300" };
   if (days < 0) return { label: `Overdue by ${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"}`, status: "critical", className: "text-rose-200" };
   if (days === 0) return { label: "Due today", status: "critical", className: "text-rose-200" };
@@ -495,8 +497,9 @@ export async function updateSarStatus(sarId, status, actor = {}, options = {}) {
     updatedAt: serverTimestamp(),
   };
   let waiting = null;
+  let resume = null;
   if (status === SAR_STATUSES.awaiting_response) {
-    // still open: no completion, no sent, and the due date is not touched
+    // still open: no completion, no sent; the due date is only moved when the reply is recorded (see below)
     waiting = awaitingPlan({ before, askedOn: options.askedOn || localDay(new Date()), reasons: options.reasons || [] });
     Object.assign(updates, waiting.set);
     updates.completedAt = deleteField();
@@ -508,6 +511,12 @@ export async function updateSarStatus(sarId, status, actor = {}, options = {}) {
     updates.sentByName = deleteField();
   } else {
     for (const key of AWAIT_FIELDS) updates[key] = deleteField();
+    // the time limit was stopped while waiting: now the reply is in (or the SAR has moved on), the days waited are added to the due date and kept
+    resume = resumePlan({ before, receivedOn: options.receivedOn || "", today: localDay(new Date()) });
+    if (resume?.newDue) {
+      updates.dueDate = Timestamp.fromDate(resume.newDue);
+      updates.clockStoppedDays = (Number(before.clockStoppedDays) || 0) + resume.days;
+    }
   }
 
   if (status === SAR_STATUSES.awaiting_response) {
@@ -543,7 +552,7 @@ export async function updateSarStatus(sarId, status, actor = {}, options = {}) {
   const base = status === SAR_STATUSES.completed ? "Marked Completed. It stays on the live list until it is marked Sent." : status === SAR_STATUSES.sent ? "Marked Sent. It has moved to the completed pile." : `Status changed to ${getStatusLabel(status)}.`;
   await addSarActivity(sarId, waiting
     ? { type: "status", title: waiting.activity.title, message: waiting.activity.message, actor }
-    : { type: "status", title: reply && options.responseReceived ? "Response received" : "Status updated", message: reply ? `${options.responseReceived ? `Response received, back to ${getStatusLabel(status)}.` : base} ${reply}` : base, actor });
+    : { type: "status", title: reply && options.responseReceived ? "Response received" : "Status updated", message: reply ? `${options.responseReceived ? `Response received, back to ${getStatusLabel(status)}.` : base} ${reply}${resume ? ` ${resume.message}` : ""}` : base, actor });
 }
 
 export async function updateSarChecklist(sarId, checklist, actor = {}) {

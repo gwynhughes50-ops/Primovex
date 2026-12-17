@@ -3,6 +3,7 @@ import { caseOutsideLine, concernsOverviewAnswer, lastCheckAnswer, lastLoginAnsw
 import { dueNowAnswer, incidentsAnswer, patStatusAnswer } from '@/ai/management/complianceAsk';
 import { isOpen as incidentIsOpen, isPanelFault } from '@/modules/compliance/complianceIncidents';
 import { CONCERN_STEPS_COLLECTION } from '@/modules/governance/services/concernService';
+import { sarDue } from '@/modules/governance/sarClock';
 import { summariseUsers } from '@/lib/usageReport';
 import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '@/lib/firebase';
@@ -1059,7 +1060,7 @@ export function registerApprovedReadOnlyTools() {
           const deadlineOf = kind === 'sar' ? (c) => getSarDeadlineTone(c) : (c) => getDeadlineTone(c);
           // a number that sorts the most urgent first: how bad the deadline is, then how many days are left
           const toneRank = { critical: 0, high: 1, warning: 2, info: 3 };
-          const keyOf = (c) => (toneRank[deadlineOf(c)?.status] ?? 4) * 10000 + ((kind === 'sar' ? sarDaysUntil(c.dueDate || c.due_date) : concernDaysUntil(c.finalResponseDueAt)) ?? 9999);
+          const keyOf = (c) => (toneRank[deadlineOf(c)?.status] ?? 4) * 10000 + ((kind === 'sar' ? sarDaysUntil(sarDue(c)) : concernDaysUntil(c.finalResponseDueAt)) ?? 9999);
           const ownerOf = (c) => (kind === 'sar' ? c.assignedToName : c.ownerName) || '';
           const everything = await readRows(collectionName).catch(() => []);
           // yours: the ones you own or are assigned, and for a concern the ones you are named on; all of them when you ask about the practice

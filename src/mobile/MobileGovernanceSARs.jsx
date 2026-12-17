@@ -6,6 +6,7 @@ import { db } from '@/lib/firebase';
 import { identityLabel, identityProblems } from '@/modules/governance/patientIdentity';
 import { DEFAULT_SORT, SORT_KEYS, completionProblem, duplicateWords, findLikelyDuplicates, isAwaitingSend, isDone, localDay, sortSars } from '@/modules/governance/sarRegister';
 import SarAwaitingPanel from '@/modules/governance/components/SarAwaitingPanel';
+import { clockStopped, sarDue } from '@/modules/governance/sarClock';
 import { useAuth } from '@/contexts/AuthContext';
 import SarBell from '@/components/governance/SarBell';
 import { useSarsToChase } from '@/modules/governance/useSarsToChase';
@@ -54,8 +55,8 @@ function metricsOf(rows) {
   const open = rows.filter(isOpen);
   return {
     open: open.length,
-    overdue: open.filter((r) => (daysUntilDate(r.dueDate) ?? 999) < 0).length,
-    dueWeek: open.filter((r) => { const d = daysUntilDate(r.dueDate); return d !== null && d >= 0 && d <= 7; }).length,
+    overdue: open.filter((r) => (daysUntilDate(sarDue(r)) ?? 999) < 0).length,
+    dueWeek: open.filter((r) => { const d = daysUntilDate(sarDue(r)); return d !== null && d >= 0 && d <= 7; }).length,
   };
 }
 
@@ -291,7 +292,7 @@ function SarDetailSheet({ sar, actor, isTeam, chase, onChased, onClose, staff = 
         ) : (<>
         <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
           <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Received</dt><dd>{dateLabel(sar.receivedDate)}</dd></div>
-          <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Due</dt><dd>{dateLabel(sar.dueDate)}</dd></div>
+          <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Due</dt><dd>{dateLabel(sarDue(sar))}{clockStopped(sar) ? ' (clock stopped)' : ''}</dd></div>
           {sar.completedAt && <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Completed</dt><dd>{dateLabel(sar.completedAt)}</dd></div>}
           {sar.sentAt && <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Sent</dt><dd>{dateLabel(sar.sentAt)}</dd></div>}
           <div><dt className="text-[10px] font-bold uppercase text-[var(--medtrak-muted)]">Requested by</dt><dd>{requestedByText(sar)}</dd></div>
@@ -400,8 +401,8 @@ export default function MobileGovernanceSARs() {
       if (filter === 'all') return true;
       if (filter === 'completed') return !isOpen(r);
       if (!isOpen(r)) return false;
-      if (filter === 'overdue') return (daysUntilDate(r.dueDate) ?? 999) < 0;
-      if (filter === 'week') { const d = daysUntilDate(r.dueDate); return d !== null && d >= 0 && d <= 7; }
+      if (filter === 'overdue') return (daysUntilDate(sarDue(r)) ?? 999) < 0;
+      if (filter === 'week') { const d = daysUntilDate(sarDue(r)); return d !== null && d >= 0 && d <= 7; }
       return true;
     });
   }, [rows, filter, search, sort]);

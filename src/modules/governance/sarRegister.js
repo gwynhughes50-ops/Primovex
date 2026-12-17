@@ -3,6 +3,8 @@
 
 // A SAR is finished when it has been Sent (or archived). "Completed" is the step before: the work is done but it has not gone yet, so it stays on the live list with its due date until
 // someone presses Sent. Requests completed before the Sent step existed have no awaitingSend mark: they are already finished and stay in the completed pile.
+import { clockFrom, clockWords, pausesClock, sarDue } from "./sarClock.js";
+
 export const isAwaitingSend = (sar) => sar?.status === "completed" && sar?.awaitingSend === true;
 export const isDone = (sar) => sar?.status === "archived" || sar?.status === "sent" || (sar?.status === "completed" && sar?.awaitingSend !== true);
 
@@ -30,7 +32,7 @@ export const ASK_REASONS = [
 ];
 export const isAwaitingResponse = (sar) => sar?.status === AWAITING;
 const AWAIT_RETURN = ["assigned", "in_progress", "quality_check"];
-export const AWAIT_FIELDS = ["awaitingAskedOn", "awaitingReasons", "awaitingRounds", "awaitingFromStatus"];
+export const AWAIT_FIELDS = ["awaitingAskedOn", "awaitingReasons", "awaitingRounds", "awaitingFromStatus", "awaitingClockFrom"];
 const ukDate = (day) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || "")); return m ? `${m[3]}/${m[2]}/${m[1]}` : ""; };
 const reasonWords = (keys = []) => { const names = ASK_REASONS.filter((r) => keys.includes(r.key)).map((r) => r.label.toLowerCase()); return names.length ? names.join(", ") : "more information"; };
 const whole = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -60,13 +62,17 @@ export function awaitingPlan({ before = {}, askedOn = "", reasons = [], today = 
   const again = isAwaitingResponse(before);
   const keys = ASK_REASONS.filter((r) => reasons.includes(r.key)).map((r) => r.key);
   const rounds = (again ? Number(before.awaitingRounds) || 1 : 0) + 1;
+  // The clock stops on the first day the requester was asked for identity, authority or what is wanted, and stays stopped while still waiting (asking again does not restart it).
+  const stoppedFrom = again && clockFrom(before) ? clockFrom(before) : pausesClock(keys) ? askedOn : "";
+  const clockLine = stoppedFrom ? ` The time limit is stopped from ${ukDate(stoppedFrom)}; the due date moves on by the days waited when the reply is recorded.` : " This does not stop the time limit: only asking for proof of identity, proof of authority or what exactly is wanted does.";
   return {
-    set: { awaitingAskedOn: askedOn, awaitingReasons: keys, awaitingRounds: rounds, awaitingFromStatus: again ? before.awaitingFromStatus || "in_progress" : AWAIT_RETURN.includes(before.status) ? before.status : "in_progress" },
-    activity: { title: again ? "Asked again" : "Awaiting a response", message: `${again ? `Asked again (${rounds === 2 ? "second time" : `time ${rounds}`})` : "Asked"} for ${reasonWords(keys)} on ${ukDate(askedOn)}. The SAR is now waiting for a response; its due date has not changed.` },
+    set: { awaitingAskedOn: askedOn, awaitingReasons: keys, awaitingRounds: rounds, ...(stoppedFrom ? { awaitingClockFrom: stoppedFrom } : {}), awaitingFromStatus: again ? before.awaitingFromStatus || "in_progress" : AWAIT_RETURN.includes(before.status) ? before.status : "in_progress" },
+    activity: { title: again ? "Asked again" : "Awaiting a response", message: `${again ? `Asked again (${rounds === 2 ? "second time" : `time ${rounds}`})` : "Asked"} for ${reasonWords(keys)} on ${ukDate(askedOn)}. The SAR is now waiting for a response.${clockLine}` },
   };
 }
 
 // The words for a SAR that is waiting, on the register and in the case: "Waiting 4 days for a response (asked 12/12/2026, twice): proof of identity".
+export { clockWords };
 export function awaitingText(sar, now = new Date()) {
   if (!isAwaitingResponse(sar)) return "";
   const days = waitingDays(sar, now);
@@ -133,11 +139,11 @@ const dayNumber = (value) => { const d = asDate(value); return d ? Math.round(ne
 
 export function sortValue(sar, key, now = new Date()) {
   if (key === "entered") return asDate(sar.createdAt)?.getTime() ?? asDate(sar.receivedDate)?.getTime() ?? null;
-  if (key === "due") return asDate(sar.dueDate || sar.due_date)?.getTime() ?? null;
+  if (key === "due") return asDate(sarDue(sar, now))?.getTime() ?? null;
   if (key === "completed") return asDate(sar.completedAt)?.getTime() ?? null;
   if (key === "daysLeft") {
     if (isDone(sar)) return null;
-    const due = dayNumber(sar.dueDate || sar.due_date);
+    const due = dayNumber(sarDue(sar, now));
     return due === null ? null : due - dayNumber(now);
   }
   return null;

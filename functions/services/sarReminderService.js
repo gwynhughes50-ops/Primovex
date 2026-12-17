@@ -1,6 +1,7 @@
 const { FieldValue } = require("firebase-admin/firestore");
 const { HttpsError } = require("firebase-functions/v2/https");
 const { daysUntil, formatDate } = require("./dueNotificationService");
+const { sarDue } = require("./sarClock");
 
 // The reminder bell on a SAR. The Practice Manager, and the line manager of the person a SAR is assigned to,
 // can send that person a reminder that the SAR is getting close to (or past) its due date and needs
@@ -71,7 +72,7 @@ function dueText(days) {
 
 // One row of the list: only what a manager needs to decide to chase it. Pure.
 function chaseRow(sar, now) {
-  const due = toDate(sar.dueDate || sar.due_date);
+  const due = toDate(sarDue(sar, now));
   const reminded = toDate(sar.lastReminderAt);
   return {
     id: sar.id,
@@ -103,9 +104,9 @@ function sortRows(rows) {
 // The notification, built from the SAR and from the sender's own profile, never from what the app sent.
 function buildReminderNotification({ sarId, sar, senderUid, senderName, now }) {
   const assignee = String(sar.assignedToUid || "");
-  const days = daysUntil(sar.dueDate || sar.due_date, now);
+  const days = daysUntil(sarDue(sar, now), now);
   const reference = sar.reference || sarId;
-  const due = formatDate(sar.dueDate || sar.due_date);
+  const due = formatDate(sarDue(sar, now));
   return {
     id: `sar-reminder-${sarId}-${assignee}-${londonDay(now)}`,
     data: {
@@ -114,7 +115,7 @@ function buildReminderNotification({ sarId, sar, senderUid, senderName, now }) {
       message: `${senderName || "Your manager"} is reminding you that this ${sar.requestTypeLabel || "SAR"} request ${dueText(days)}${due ? ` (${due})` : ""}. Please prioritise it.`,
       module: "sar",
       priority: days !== null && days < 0 ? "critical" : "high",
-      dueDate: sar.dueDate || sar.due_date || null,
+      dueDate: sarDue(sar, now) || null,
       actionUrl: "/governance/sars",
       read: false,
       status: "open",

@@ -1,5 +1,6 @@
 const { FieldValue } = require("firebase-admin/firestore");
 const { HttpsError } = require("firebase-functions/v2/https");
+const { sarDue } = require("./sarClock");
 
 // Notifications live in users/{uid}/notifications, and the Firestore rules do
 // not let a browser create one (a person could otherwise write anything into
@@ -31,7 +32,7 @@ function sarNotificationDecision({ sar, callerUid }) {
 // repeat call re-saves the same one rather than piling up duplicates, and
 // assigning the SAR to the same person again brings it back as unread.
 function buildSarAssignmentNotification({ sarId, sar, assigneeUid, assignerUid, assignerName }) {
-  const due = formatDate(sar.dueDate || sar.due_date);
+  const due = formatDate(sarDue(sar));
   return {
     id: `sar-assigned-${sarId}-${assigneeUid}`,
     data: {

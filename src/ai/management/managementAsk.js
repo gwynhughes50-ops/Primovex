@@ -6,6 +6,7 @@
 // to the language assistant (see scripts/verify-orb-catalog.mjs NEVER_SENT).
 
 import { parseComplianceQuestion } from "./complianceAsk.js";
+import { sarDue } from "../../modules/governance/sarClock.js";
 import { reviewStatus as caseReviewStatus } from "../../modules/governance/concernCase.js";
 
 const DAY = 86400000;
@@ -340,7 +341,7 @@ export function whoIsInAnswer({ people = [], directory = null, now = new Date(),
 const SAR_LABELS = { new: "New", assigned: "Assigned", in_progress: "In progress", quality_check: "Quality check", awaiting_response: "Awaiting response", completed: "Completed", sent: "Sent", archived: "Archived" };
 // open until it has been Sent: a SAR marked Completed but not yet sent (awaitingSend) is still open. Ones completed before the Sent step existed have no mark and are finished.
 export const sarOpen = (sar) => !(["sent", "archived"].includes(sar.status) || (sar.status === "completed" && sar.awaitingSend !== true));
-export const sarDays = (sar, now) => { const due = asDate(sar.dueDate || sar.due_date); return due ? daysBetween(due, now) : null; };
+export const sarDays = (sar, now) => { const due = asDate(sarDue(sar, now)); return due ? daysBetween(due, now) : null; };
 const sarWhen = (days) => (days === null ? "no due date" : days < 0 ? `overdue by ${plural(Math.abs(days), "day")}` : days === 0 ? "due today" : `${plural(days, "day")} left`);
 
 export function sarOverviewAnswer({ person = "", sars = [], now = new Date() }) {

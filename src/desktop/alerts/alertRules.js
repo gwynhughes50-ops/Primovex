@@ -11,6 +11,7 @@
 // src/lib/stockAlerts.js, shared with every other screen; the host hands those
 // results in, so this file stays free of that logic.
 
+import { clockStopped, sarDue } from "../../modules/governance/sarClock.js";
 export const DUE_SOON_DAYS = 2;
 export const REPEAT_MS = 60 * 60 * 1000; // shown again every hour until snoozed or dismissed
 export const NEW_ITEM_GAP_MS = 5 * 60 * 1000; // a newly overdue item can bring it back sooner, but not in a rapid stream
@@ -54,7 +55,8 @@ function stateFromDays(days) {
 // "overdue" | "soon" | null for one SAR.
 export function sarAlertState(sar, nowMs) {
   if (!sar || sarFinished(sar)) return null;
-  const due = toMillis(sar.dueDate || sar.due_date);
+  if (clockStopped(sar)) return null; // waiting for the requester's reply: the clock is stopped, so nothing is due or overdue because of it
+  const due = toMillis(sarDue(sar));
   return due === null ? null : stateFromDays(daysUntil(due, nowMs));
 }
 
