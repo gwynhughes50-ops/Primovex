@@ -3,7 +3,7 @@
 // Each group can be folded. What a person has opened or folded is remembered on this device. A group not touched yet is open if it is one of
 // the DEFAULT_OPEN ones, and the group holding the page you are on is always opened when you arrive at it, so you never lose your place.
 
-export const DEFAULT_OPEN = ["mywork", "core"];
+export const DEFAULT_OPEN = ["mywork", "daily"];
 export const SIDEBAR_STORAGE_KEY = "medtrak.sidebar.groups";
 
 // stored: { [groupKey]: true | false } for the groups the person has opened or folded themselves

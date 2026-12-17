@@ -3,7 +3,7 @@ import { NavLink, useLocation } from "react-router-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
 import PrimovexLogo from "@/components/brand/PrimovexLogo";
 import { Button } from "@/components/ui/button";
-import { getVisibleRouteManifest, SIDEBAR_SECTIONS } from "@/config/routeManifest";
+import { getVisibleRouteManifest, sidebarGroups } from "@/config/routeManifest";
 import { getIcon } from "@/config/medtrakIcons";
 import DesktopUpdateLink from "@/components/navigation/DesktopUpdateLink";
 import { useSarsToChase } from "@/modules/governance/useSarsToChase";
@@ -26,7 +26,7 @@ function SidebarLink({ item, collapsed }) {
 export default function DesktopSidebar({ collapsed, onToggle, isAdmin, capabilities, developer, displayName, role, onSignOut }) {
   const sarsToChase = useSarsToChase();
   const routes = getVisibleRouteManifest({ isAdmin, capabilities, developer, dynamic: sarsToChase.canChase ? ["sarsToChase"] : [] });
-  const standardSections = SIDEBAR_SECTIONS.map((section) => ({ ...section, items: routes.filter((item) => item.section === section.key) })).filter((section) => section.items.length);
+  const standardSections = sidebarGroups(routes);
   const developerItems = routes.filter((item) => item.section === "developer");
 
   // each group can be folded; what was opened or folded is remembered on this device, and the group holding the page you are on opens when you arrive
