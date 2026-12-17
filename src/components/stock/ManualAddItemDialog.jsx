@@ -54,7 +54,7 @@ export default function ManualAddItemDialog({
   const scrollRef = useRef(null);
   const nameRef = useRef(null);
   const qtyRef = useRef(null);
-  const { siteNames, spaceNames, spaceNamesFor, loaded } = useSiteSpaceNames(open);
+  const { siteNames, siteChoices, spaceNames, spaceNamesFor, loaded } = useSiteSpaceNames(open);
 
   const [form, setForm] = useState(() => blankForm(initialBarcode));
   const [mode, setMode] = useState("new"); // "new" | "receive"
@@ -108,7 +108,7 @@ export default function ManualAddItemDialog({
   if (!open) return null;
 
   const formOptions = buildFormOptions(existingForms, form.form);
-  const siteOptions = namesWithCurrent(siteNames, form.site);
+  const siteOptions = namesWithCurrent(siteChoices, form.site);
   const locationOptions = namesWithCurrent(spaceNamesFor(form.site), form.location);
 
   // The same product already at this place: adding it again would duplicate it.

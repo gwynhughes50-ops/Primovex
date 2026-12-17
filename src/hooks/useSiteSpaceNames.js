@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { listActiveSites } from "@/lib/checklistsFirestore";
 import { loadSpaceRegistry } from "@/modules/sense/services/sharedSpaceRegistry";
-import { roomsOfPractice, spaceNamesForSite } from "@/modules/sense/services/siteLink";
+import { BOTH_SITES, roomsOfPractice, spaceNamesForSite } from "@/modules/sense/services/siteLink";
 
 // The practice's real site and space names (Practice Admin > Sites / Spaces),
 // for Site and Location dropdowns. Sites come from Firestore (practice_sites);
@@ -50,5 +50,8 @@ export default function useSiteSpaceNames(enabled = true) {
   // every room with its site, for choosing a place to count
   const rooms = useMemo(() => roomsOfPractice(loadSpaceRegistry(), practiceSites), [practiceSites, spaceNames, registryVersion]);
 
-  return { siteNames, spaceNames, spaceNamesFor, rooms, loaded };
+  // what a Site box offers: each site, and "Both sites" once there is more than one (its rooms are every room of every site)
+  const siteChoices = useMemo(() => (siteNames.length > 1 ? [...siteNames, BOTH_SITES] : siteNames), [siteNames]);
+
+  return { siteNames, siteChoices, spaceNames, spaceNamesFor, rooms, loaded };
 }

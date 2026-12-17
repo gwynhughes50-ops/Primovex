@@ -63,7 +63,7 @@ function CheckGroup({ title, options, value, onChange, exclusive = "none" }) {
 export function SubstanceForm({ initial, supplierNames, onCancel, onSaved, initialFile = null, evidence = null, compact = false }) {
   const { user } = useAuth();
   const actorName = user?.displayName || user?.email || "Unknown";
-  const { siteNames, spaceNamesFor } = useSiteSpaceNames(true);
+  const { siteChoices: siteNames, spaceNamesFor } = useSiteSpaceNames(true);
   const [form, setForm] = useState(() => ({
     ...initial,
     reviewDate: initial.reviewDate || nextReviewFrom(dateKey(new Date())),

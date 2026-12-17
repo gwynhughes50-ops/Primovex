@@ -99,12 +99,19 @@ export function roomsOfPractice(registry, practiceSites = []) {
 // narrowed by the chosen Site. Sites are matched by name. If the name isn't a
 // Practice Admin site, or hasn't been linked to a registry site yet, every
 // space is offered rather than none - so nothing disappears before linking.
+export const BOTH_SITES = "Both sites";
+export const isBothSites = (siteName) => norm(siteName) === norm(BOTH_SITES);
+
+// The rooms to choose from for a site. "Both sites" has every room of every site. A site not linked to its rooms yet, or linked to a site that has no rooms of its own yet (a new building),
+// shows every room rather than an empty list, so there is always something to pick.
 export function spaceNamesForSite(registry, practiceSites, siteName) {
   const all = (registry?.spaces || []).filter(isActive);
   const names = (list) => list.map((space) => space.name).filter(Boolean).sort((a, b) => a.localeCompare(b));
+  if (isBothSites(siteName)) return names(all);
   const practiceSite = practiceSites.find((p) => norm(p.name) === norm(siteName));
   if (!practiceSite) return names(all);
   const linkedIds = (registry?.sites || []).filter((site) => site.practiceSiteId === practiceSite.id).map((site) => site.id);
   if (linkedIds.length === 0) return names(all);
-  return names(all.filter((space) => linkedIds.includes(space.siteId)));
+  const own = all.filter((space) => linkedIds.includes(space.siteId));
+  return names(own.length ? own : all);
 }

@@ -1,7 +1,7 @@
 // Covers linking the Space Registry's sites to Practice Admin's
 // (src/modules/sense/services/siteLink.js).
 import assert from "node:assert/strict";
-import { createLinkedSite, linkSite, planSiteLinks, reconcileLinkedNames, roomsOfPractice, spaceNamesForSite } from "../src/modules/sense/services/siteLink.js";
+import { createLinkedSite, linkSite, planSiteLinks, reconcileLinkedNames, roomsOfPractice, spaceNamesForSite, BOTH_SITES, isBothSites } from "../src/modules/sense/services/siteLink.js";
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("ok  " + name); };
@@ -98,6 +98,25 @@ t("every set-up room is listed with its site, so a room with no stock can still 
     { site: "Main Surgery", name: "Store Room" },
   ]);
   assert.deepEqual(roomsOfPractice(null), []);
+});
+
+t("Both sites offers every room of every site, and a new site with no rooms yet is not left with an empty list", () => {
+  let state = linkSite(registry(), "SITE-MAIN", main);
+  state = createLinkedSite(state, branch); // a new building: linked, but no rooms of its own yet
+  assert.equal(BOTH_SITES, "Both sites"); assert.equal(isBothSites("both sites"), true); assert.equal(isBothSites(" Both  Sites "), true); assert.equal(isBothSites("Main Surgery"), false);
+  assert.deepEqual(spaceNamesForSite(state, [main, branch], "Both sites"), ["Store Room", "Treatment Room 1"], "every room, even though the new site has none");
+  assert.deepEqual(spaceNamesForSite(state, [main, branch], "Branch Surgery"), ["Store Room", "Treatment Room 1"], "the new site has no rooms yet, so all of them are offered rather than none");
+  state = { ...state, spaces: [...state.spaces, { id: "SP-9", name: "Branch Store", siteId: state.sites[1].id, status: "ready" }] };
+  assert.deepEqual(spaceNamesForSite(state, [main, branch], "Both sites"), ["Branch Store", "Store Room", "Treatment Room 1"], "rooms of both");
+  assert.deepEqual(spaceNamesForSite(state, [main, branch], "Branch Surgery"), ["Branch Store"], "once it has its own rooms, only those");
+});
+
+t("the site boxes offer Both sites (once there are two sites), and the stock dialog no longer refuses it", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  assert.match(read("src/hooks/useSiteSpaceNames.js"), /siteNames\.length > 1 \? \[\.\.\.siteNames, BOTH_SITES\] : siteNames/);
+  for (const path of ["src/components/stock/StockItemEditDialog.jsx", "src/components/stock/ManualAddItemDialog.jsx", "src/components/compliance/CoshhRegister.jsx", "src/components/compliance/CertificatesRegister.jsx"]) assert.match(read(path), /siteChoices/, `${path} offers Both sites`);
+  assert.doesNotMatch(read("src/components/stock/StockItemEditDialog.jsx"), /a single building, not/);
 });
 
 console.log(`\n${n} passed`);

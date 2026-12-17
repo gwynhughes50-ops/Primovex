@@ -59,7 +59,7 @@ export default function StockItemEditDialog({ item, items = [], onClose }) {
 
   // Form / Site / Location are picked, not typed: sites and spaces from Practice Admin, forms from the
   // standard list plus whatever stock already uses.
-  const { siteNames: editSiteNames, spaceNames: editSpaceNames, spaceNamesFor: editSpaceNamesFor, loaded: editNamesLoaded } = useSiteSpaceNames(true);
+  const { siteChoices: editSiteNames, spaceNames: editSpaceNames, spaceNamesFor: editSpaceNamesFor, loaded: editNamesLoaded } = useSiteSpaceNames(true);
   const existingForms = useMemo(() => (items || []).map((i) => i?.form).filter(Boolean), [items]);
   const editFormOptions = useMemo(() => buildFormOptions(existingForms, editForm.form), [existingForms, editForm.form]);
   const editSiteOptions = namesWithCurrent(editSiteNames, editForm.site);
@@ -83,8 +83,8 @@ export default function StockItemEditDialog({ item, items = [], onClose }) {
         return;
       }
 
-      if (!site || site.toLowerCase() === "both sites") {
-        setEditError('Please choose a Site (a single building, not "Both sites").');
+      if (!site) {
+        setEditError("Please choose a Site, or Both sites.");
         return;
       }
 
@@ -388,7 +388,6 @@ export default function StockItemEditDialog({ item, items = [], onClose }) {
                 editSaving ||
                 !editForm.name?.trim() ||
                 !editForm.site?.trim() ||
-                editForm.site?.trim().toLowerCase() === "both sites" ||
                 !editForm.location?.trim()
               }
             >

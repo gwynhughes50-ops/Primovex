@@ -36,7 +36,7 @@ const uk = (key) => (key ? key.split("-").reverse().join("/") : "not set");
 export function CertificateForm({ initial, supplierNames, onCancel, onSaved, initialFile = null, evidence = null, compact = false }) {
   const { user, displayName } = useAuth();
   const actor = { uid: user?.uid || "", displayName: displayName || user?.email || "Unknown" };
-  const { siteNames } = useSiteSpaceNames(true);
+  const { siteChoices: siteNames } = useSiteSpaceNames(true);
   const [form, setForm] = useState(initial);
   const [touchedExpiry, setTouchedExpiry] = useState(Boolean(initial.id || initial.expiryDate));
   const [confirmed, setConfirmed] = useState(false);
