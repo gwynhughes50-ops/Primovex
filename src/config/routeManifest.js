@@ -27,7 +27,7 @@ export const ROUTE_MANIFEST = [
   { path: "/quality-opportunities", label: "From ClinFlow", section: "mywork", iconKey: "governance" },
   { path: "/add-document", label: "Add a document", section: "operations", iconKey: "documents", capability: "documents.intake" },
   // Letters scanned on a phone, saved by a work PC into the folder Anima reads. Off until the practice's Send to Anima switch is on, which also takes the permissions away.
-  { path: "/send-to-anima", label: "Send to Anima", section: "operations", iconKey: "documents", capability: "anima.send", anyOf: ["anima.send", "anima.deliver"] },
+  { path: "/send-to-anima", label: "Send to Anima", section: "operations", iconKey: "anima", capability: "anima.send", anyOf: ["anima.send", "anima.deliver"] },
   // Read a supplier's delivery note and book the stock in: for whoever books deliveries in (anyone who can change stock), while Document reading is on for them.
   { path: "/book-in-delivery", label: "Book in a delivery", section: "operations", iconKey: "purchasing", capability: "documents.deliveryNote" },
   { path: "/reception-rota", label: "Reception rota", section: "operations", iconKey: "annualLeave", capability: "rota.read", anyOf: ["rota.read", "rota.manage"] },
