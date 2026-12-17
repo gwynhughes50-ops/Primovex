@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, onSnapshot } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { Camera, CheckCircle2, FilePlus2, Loader2, UploadCloud } from "lucide-react";
+import ScanPages from "@/components/anima/ScanPages";
+import { imagesToPdf } from "@/modules/anima/animaPdf";
 import { db } from "@/lib/firebase";
 import { isSafeSyntheticMode } from "@/config/platformMode";
 import useSiteSpaceNames from "@/hooks/useSiteSpaceNames";
 import { CertificateForm, RenewForm } from "@/components/compliance/CertificatesRegister";
 import { SubstanceForm } from "@/components/compliance/CoshhRegister";
 import DeliveryNoteReview from "@/components/documents/DeliveryNoteReview";
-import { INTAKE_KINDS, cardFor, describeProblem, findRenewalTarget, ukDay } from "@/modules/documents/documentIntake";
+import { INTAKE_KINDS, MAX_FILE_BYTES, cardFor, describeProblem, findRenewalTarget, ukDay } from "@/modules/documents/documentIntake";
 import { ACCEPT, DROP_HINT, fileProblem, prepareFile, readDocument, recordAfterReading } from "@/modules/documents/documentIntakeService";
 import { certLabel } from "@/modules/certificates/certificates";
 import { useCertificates } from "@/modules/certificates/certificateService";
@@ -38,7 +40,7 @@ export default function DocumentIntakePanel({ phone = false, onlyKind = "" }) {
   const [choice, setChoice] = useState(""); // "" | "renew" | "new": for a certificate that looks like a renewal
   const [over, setOver] = useState(false);
   const fileInput = useRef(null);
-  const photoInput = useRef(null);
+  const [pages, setPages] = useState([]); // phone: the pages scanned with the guide-line camera, until they are read as one document
 
   useEffect(() => {
     if (demo) return undefined;
@@ -52,7 +54,7 @@ export default function DocumentIntakePanel({ phone = false, onlyKind = "" }) {
   }, [result, siteNames, supplierNames, sourceNote]);
   const target = useMemo(() => (card?.kind === "certificate" ? findRenewalTarget(certificates || [], card.initial) : null), [card, certificates]);
 
-  const reset = () => { setStage("pick"); setPdf(null); setOriginal(null); setSourceNote(""); setResult(null); setError(""); setSaved(""); setChoice(""); };
+  const reset = () => { setPages([]); setStage("pick"); setPdf(null); setOriginal(null); setSourceNote(""); setResult(null); setError(""); setSaved(""); setChoice(""); };
 
   async function read(file, as = kind) {
     setError("");
@@ -75,6 +77,15 @@ export default function DocumentIntakePanel({ phone = false, onlyKind = "" }) {
   }
 
   const onDrop = (event) => { event.preventDefault(); setOver(false); const file = event.dataTransfer?.files?.[0]; if (file) read(file); };
+  // the scanned pages become one PDF, read like any other file (so a certificate or delivery note of several pages is read as a whole)
+  async function readPages() {
+    setError("");
+    let bytes;
+    try { bytes = imagesToPdf(pages); } catch (e) { setError(e?.message || "Those pages could not be put together."); return; }
+    if (bytes.length > MAX_FILE_BYTES) { setError("Those pages are too big together (over 10 MB). Remove a page or scan again a little further away."); return; }
+    const when = new Date().toISOString().slice(0, 10);
+    read(new File([bytes], `Scan ${when}.pdf`, { type: "application/pdf" }));
+  }
   const onPicked = (event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) read(file); };
 
   if (stage === "reading") {
@@ -149,6 +160,14 @@ export default function DocumentIntakePanel({ phone = false, onlyKind = "" }) {
       {!onlyKind && <label className="block text-xs font-semibold uppercase tracking-wide text-slate-400">What is it?
         <select className={FIELD} value={kind} onChange={(e) => setKind(e.target.value)}>{INTAKE_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select>
       </label>}
+      {phone && (
+        <div className="space-y-3 rounded-2xl border border-white/15 bg-slate-900/60 p-4">
+          <p className="text-sm font-semibold">{onlyKind === "delivery" ? "Scan the delivery note with the camera, a page at a time" : "Scan it with the camera, a page at a time"}</p>
+          <ScanPages pages={pages} setPages={setPages} max={10} firstLabel="Scan the first page" onChange={() => setError("")} />
+          {pages.length > 0 && <button type="button" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 text-sm font-black !text-slate-950" onClick={readPages}><Camera className="h-5 w-5" aria-hidden="true" />{`Read ${pages.length === 1 ? "this page" : `these ${pages.length} pages`}`}</button>}
+          {pages.length > 0 && <button type="button" className="text-xs font-semibold underline" onClick={() => setPages([])}>Start again and throw these pages away</button>}
+        </div>
+      )}
       <div
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
@@ -156,14 +175,12 @@ export default function DocumentIntakePanel({ phone = false, onlyKind = "" }) {
         className={`rounded-2xl border-2 border-dashed p-8 text-center ${over ? "border-teal-300 bg-teal-500/10" : "border-white/20 bg-slate-900/60"}`}
       >
         <UploadCloud className="mx-auto h-10 w-10 text-teal-300" aria-hidden="true" />
-        <p className="mt-2 font-semibold">{onlyKind === "delivery" ? (phone ? "Take a photo of the delivery note, or choose a file" : "Drop the delivery note here") : phone ? "Take a photo of the document, or choose a file" : "Drop a certificate, safety data sheet or delivery note here"}</p>
+        <p className="mt-2 font-semibold">{onlyKind === "delivery" ? (phone ? "Or choose a delivery note you already have" : "Drop the delivery note here") : phone ? "Or choose a file you already have" : "Drop a certificate, safety data sheet or delivery note here"}</p>
         <p className="mt-1 text-sm text-slate-400">{DROP_HINT} Primovex reads it and fills in the form; you check it before anything is saved.</p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {phone && <button type="button" className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-teal-500/90 px-5 font-bold text-slate-950" onClick={() => photoInput.current?.click()}><Camera className="h-5 w-5" aria-hidden="true" /> Take a photo</button>}
           <button type="button" className={phone ? "min-h-12 rounded-xl border border-white/20 px-5 font-bold" : BTN} onClick={() => fileInput.current?.click()}>Choose a file</button>
         </div>
         <input ref={fileInput} type="file" accept={ACCEPT} className="hidden" onChange={onPicked} />
-        <input ref={photoInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={onPicked} />
       </div>
       {error && <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm font-semibold text-rose-200" role="alert">{error}</p>}
     </div>

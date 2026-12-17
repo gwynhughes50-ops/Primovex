@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Camera, Loader2, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, Loader2, Send } from "lucide-react";
 import { isSafeSyntheticMode } from "@/config/platformMode";
-import ScanCamera from "@/components/anima/ScanCamera";
+import ScanPages from "@/components/anima/ScanPages";
 import { PROBLEM_WORDS, STATUS_WORDS, recentLetters, sendLetter } from "@/modules/anima/animaService";
 import { MAX_PAGES } from "@/modules/anima/animaPdf";
 
@@ -17,7 +17,6 @@ export default function MobileSendToAnima() {
   const navigate = useNavigate();
   const practice = isSafeSyntheticMode();
   const [pages, setPages] = useState([]);
-  const [scanning, setScanning] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -29,10 +28,8 @@ export default function MobileSendToAnima() {
     try { setLogProblem(""); setRows((await recentLetters()).rows || []); } catch (error) { setLogProblem(error?.message || ""); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => () => pages.forEach((p) => p.url && URL.revokeObjectURL(p.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clear = () => { pages.forEach((p) => p.url && URL.revokeObjectURL(p.url)); setPages([]); setConfirming(false); };
-  const remove = (index) => { URL.revokeObjectURL(pages[index].url); setPages((list) => list.filter((_, i) => i !== index)); setConfirming(false); };
 
   async function send() {
     setBusy(true); setProblem(""); setDone("");
@@ -46,7 +43,6 @@ export default function MobileSendToAnima() {
 
   return (
     <main className="pvx-mobile-page pvx-mobile-stack min-w-0">
-      {scanning && <ScanCamera count={pages.length} onAdd={(page) => { setPages((list) => [...list, page].slice(0, MAX_PAGES)); setDone(""); setProblem(""); setConfirming(false); }} onDone={() => setScanning(false)} />}
       <button type="button" onClick={() => navigate("/", { replace: true })} className="inline-flex min-h-10 items-center gap-1.5 self-start text-sm font-semibold"><ArrowLeft className="h-4 w-4" aria-hidden="true" />Back</button>
       <h1 className="text-xl font-black">Send to Anima</h1>
       <p className="text-sm text-[var(--medtrak-muted)]">Scan a letter page by page. It is sent to the work PC, which saves it into the Send to Anima folder for Anima to read. Nothing is kept on this phone.</p>
@@ -55,18 +51,7 @@ export default function MobileSendToAnima() {
       {problem && <p className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-700" role="alert">{problem}</p>}
 
       <section className="space-y-3 rounded-2xl border border-[var(--medtrak-border)] p-3">
-        {pages.length > 0 && (
-          <ul className="grid grid-cols-3 gap-2" aria-label="The pages so far">
-            {pages.map((page, index) => (
-              <li key={page.url} className="relative overflow-hidden rounded-lg border border-[var(--medtrak-border)]">
-                <img src={page.url} alt={`Page ${index + 1}`} className="aspect-[3/4] w-full bg-white object-cover" />
-                <span className="absolute left-1 top-1 rounded bg-black/70 px-1.5 text-[10px] font-bold text-white">{index + 1}</span>
-                <button type="button" onClick={() => remove(index)} aria-label={`Remove page ${index + 1}`} className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-black/70 text-white"><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /></button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <button type="button" className={pages.length ? BUTTON : PRIMARY} disabled={busy || pages.length >= MAX_PAGES} onClick={() => setScanning(true)}><Camera className="h-5 w-5" aria-hidden="true" />{pages.length ? "Scan another page" : "Scan the first page"}</button>
+        <ScanPages pages={pages} setPages={setPages} max={MAX_PAGES} disabled={busy} onChange={() => { setDone(""); setProblem(""); setConfirming(false); }} />
 
         {pages.length > 0 && !confirming && <button type="button" className={PRIMARY + " w-full"} disabled={busy} onClick={() => setConfirming(true)}><Send className="h-4 w-4" aria-hidden="true" />{`Send this letter (${pages.length} page${pages.length === 1 ? "" : "s"})`}</button>}
         {confirming && (

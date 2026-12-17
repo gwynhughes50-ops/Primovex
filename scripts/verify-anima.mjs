@@ -174,4 +174,17 @@ await t("the screens: a guide camera, a confirm before sending, nothing kept on 
   assert.match(read("functions/index.js"), /animaFunctions\(\{ db, onCall, onSchedule/);
 });
 
+await t("Add a document on the phone scans several pages with the same guide camera and reads them as one PDF", () => {
+  const scan = read("src/components/anima/ScanPages.jsx");
+  assert.match(scan, /<ScanCamera /); assert.match(scan, /Scan another page/); assert.match(scan, /Remove page/); assert.match(scan, /URL\.revokeObjectURL/, "the thumbnails are let go");
+  const intake = read("src/components/documents/DocumentIntakePanel.jsx");
+  assert.match(intake, /<ScanPages pages=\{pages\} setPages=\{setPages\} max=\{10\}/);
+  assert.match(intake, /imagesToPdf\(pages\)/); assert.match(intake, /bytes\.length > MAX_FILE_BYTES/, "the 10 MB limit applies to the whole scan");
+  assert.match(intake, /type: "application\/pdf"/); assert.ok(!/capture="environment"/.test(intake), "no more one-photo-at-a-time input: the guide camera has its own fallback");
+  assert.ok(intake.indexOf("<ScanPages") < intake.indexOf("onDragOver="), "the scan card comes before the choose-a-file box on the phone");
+  assert.match(read("src/mobile/MobileSendToAnima.jsx"), /<ScanPages /, "Send to Anima uses the same scanner");
+  const pdf = Buffer.from(imagesToPdf([{ jpeg: jpeg(), width: 1200, height: 1600 }, { jpeg: jpeg(), width: 1200, height: 1600 }])).toString("latin1");
+  assert.match(pdf, /\/Count 2/, "two scanned pages are one two-page PDF, as the reader accepts any PDF");
+});
+
 console.log(`\n${n} passed`);
